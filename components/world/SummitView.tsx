@@ -6,6 +6,7 @@ import { Html } from '@react-three/drei';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { Eye, ArrowDown } from 'lucide-react';
 import type { SummitRide } from './summit-lift';
+import { screenCentre } from './VisitorBoat';
 
 /** A real perspective camera at eye level, independent of the island's orthographic orbit. */
 export default function SummitView({
@@ -95,7 +96,7 @@ export default function SummitView({
     camera.lookAt(target);
   }, -0.5);
   return (
-    <Html fullscreen style={{ pointerEvents: 'none' }}>
+    <Html fullscreen calculatePosition={screenCentre} style={{ pointerEvents: 'none' }}>
       <div className="summit-view-tools">
         <button
           title="外部視角（Esc）"

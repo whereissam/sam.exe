@@ -24,6 +24,7 @@ import {
   Plus,
   Minus,
   SlidersHorizontal,
+  Anchor,
 } from 'lucide-react';
 import Link from 'next/link';
 import './island.css';
@@ -96,6 +97,8 @@ export default function Home() {
     setCharacter,
   } = passport;
   const [showMovement, setShowMovement] = useState(false);
+  const [sailing, setSailing] = useState(false);
+  const [sailRequest, setSailRequest] = useState(0);
   const islandMenu = useRef<HTMLDetailsElement>(null);
   const [zoomCommand, setZoomCommand] = useState({ direction: 0, sequence: 0 });
   function zoom(direction: number) {
@@ -317,6 +320,10 @@ export default function Home() {
         keys.current.add(key);
         setMoving(true);
       }
+      if (key === 'b' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
+        setSailRequest((value) => value + 1);
+      // Afloat, only the helm answers; Escape docks.
+      if (sailing) return;
       if (key === 'e' && near) select(near);
       // The island now owns these actions, so keep a keyboard path to each one.
       if (key === 'q') setCharacter((c) => (c === 'sam' ? 'companion' : 'sam'));
@@ -344,10 +351,10 @@ export default function Home() {
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', clear);
     };
-  }, [near, selected, ready, passportOpen]);
+  }, [near, selected, ready, passportOpen, sailing]);
   return (
     <main
-      className={`world-page ${night ? 'night' : ''} ${ready || !initialized ? 'has-world' : 'lite-mode'} ${selected ? 'has-detail' : ''}`}
+      className={`world-page ${night ? 'night' : ''} ${ready || !initialized ? 'has-world' : 'lite-mode'} ${selected ? 'has-detail' : ''} ${sailing ? 'is-sailing' : ''}`}
     >
       <header className="masthead">
         <Link href="/" className="brand">
@@ -432,6 +439,11 @@ export default function Home() {
                       setPassportOpen(true);
                     }}
                     onEnterRoom={() => router.push('/room')}
+                    onSail={(value) => {
+                      setSailing(value);
+                      setMoving(false);
+                    }}
+                    sailRequest={sailRequest}
                     visitedCount={visited.length}
                     action={action}
                     lowPower={mobile}
@@ -530,6 +542,19 @@ export default function Home() {
                 Sam’s room
                 <ArrowUpRight size={13} />
               </Link>
+              {!sailing && (
+                <button
+                  onClick={() => {
+                    if (islandMenu.current) islandMenu.current.open = false;
+                    // Focus left on a hidden menu item would swallow the helm keys.
+                    (document.activeElement as HTMLElement | null)?.blur();
+                    setSailRequest((value) => value + 1);
+                  }}
+                >
+                  Take the boat out
+                  <Anchor size={13} />
+                </button>
+              )}
             </nav>
             <div className="scene-tools" aria-label="View controls">
               <button
@@ -578,6 +603,7 @@ export default function Home() {
                 onClick={() => {
                   if (islandMenu.current) islandMenu.current.open = false;
                   setReady(false);
+                  setSailing(false);
                   setSceneLoaded(false);
                   setLoadProgress(undefined);
                   setNear(null);
@@ -653,7 +679,7 @@ export default function Home() {
         <span>THE CURIOSITY ISLAND</span>
         <small>Somewhere between code & possibility</small>
       </div>
-      {ready && sceneLoaded && (
+      {ready && sceneLoaded && !sailing && (
         <p className="island-entry-hint" aria-hidden="true">
           Drag to look around · Tap a landmark to enter
         </p>
@@ -729,7 +755,7 @@ export default function Home() {
           </footer>
         </>
       )}
-      {ready && showMovement && (
+      {ready && (showMovement || (sailing && touch)) && (
         <div className="touch-controls" aria-label="Movement controls">
           {[
             ['w', ArrowUp],

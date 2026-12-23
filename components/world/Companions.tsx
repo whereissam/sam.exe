@@ -1,5 +1,6 @@
 'use client';
 import { playSound } from '../audio/sound';
+import type { SailRide } from './sailing';
 import type { SummitRide } from './summit-lift';
 import { harborHeight } from './island-layout';
 /* oxlint-disable react/react-compiler -- Frame callbacks animate isolated Three.js object clones and mutable motion refs outside React rendering. */
@@ -362,6 +363,7 @@ export default function Companions({
   onArrive,
   positionRef,
   summitRide,
+  sailRide,
   reduced,
   character,
   action,
@@ -380,6 +382,7 @@ export default function Companions({
   onArrive: () => void;
   positionRef: RefObject<Point>;
   summitRide: RefObject<SummitRide>;
+  sailRide: RefObject<SailRide>;
   reduced: boolean;
   character: Character;
   action: Action | null;
@@ -503,7 +506,9 @@ export default function Companions({
   }, [inviting]);
   useFrame(({ camera }, dt) => {
     if (!sam.current || !companion.current || paused) return;
-    const ride = summitRide.current;
+    const sailing = sailRide.current.active;
+    const lift = summitRide.current;
+    const ride = sailing ? { ...sailRide.current, firstPerson: false } : lift;
     sam.current.visible=!(ride.active&&ride.firstPerson&&ride.character==='sam');
     companion.current.visible=!(ride.active&&ride.firstPerson&&ride.character==='companion');
     if (ride.active) {
@@ -514,6 +519,7 @@ export default function Companions({
       conversationActive.current=false;
       const actor=ride.character==='sam'?sam.current:companion.current;
       actor.position.set(ride.pose.x,ride.pose.y,ride.pose.z);
+      if (sailing) actor.rotation.y = sailRide.current.pose.yaw;
       const walker=model.walkers[ride.character];
       walker.position.x=ride.pose.x;walker.position.z=ride.pose.z;walker.walking=false;
       for(const motion of [m0.current,m1.current]) { motion.walking=false;motion.seated=false;motion.routine=undefined;motion.conversing=false; }

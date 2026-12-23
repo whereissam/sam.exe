@@ -3,6 +3,9 @@ import SummitLift from './SummitLift';
 import SummitView from './SummitView';
 import DayNightSky from './DayNightSky';
 import { WorldLight } from './WorldLight';
+import VisitorBoat from './VisitorBoat';
+import { createSailRide, type SailRide } from './sailing';
+import type { Pose } from './harbor-fleet';
 import { createSummitRide, type SummitRide } from './summit-lift';
 import { BEACON_SPOT, PASSPORT_POST, harborHeight } from './island-layout';
 import { GroundLabel } from './GroundLabel';
@@ -326,6 +329,7 @@ type ZoomCommand = { direction: number; sequence: number };
 function CameraControls({
   firstPerson,
   summitRide,
+  sailRide,
   walkSequence,
   reset,
   paused,
@@ -337,6 +341,7 @@ function CameraControls({
 }: {
   firstPerson: boolean;
   summitRide: React.RefObject<SummitRide>;
+  sailRide: React.RefObject<SailRide>;
   walkSequence: number;
   reset: number;
   paused: boolean;
@@ -350,7 +355,7 @@ function CameraControls({
   const { get, invalidate, size, gl } = useThree();
   const orbitCamera=useRef(get().camera);
   const keepCameraOutsideCity = useCallback(() => {
-    if (!controls.current || summitRide.current.firstPerson) return;
+    if (!controls.current || (summitRide.current.firstPerson || sailRide.current.active)) return;
     const camera = get().camera;
     const pose = safeCityCamera(camera.position, controls.current.target);
     camera.position.set(pose.x, pose.y, pose.z);
@@ -359,7 +364,7 @@ function CameraControls({
       camera.updateProjectionMatrix();
     }
     camera.updateMatrixWorld();
-  }, [get,summitRide]);
+  }, [get, summitRide, sailRide]);
   const following = useRef(false);
   const interacting = useRef(false);
   const lastPosition = useRef<Point>({ ...SPAWN });
@@ -367,7 +372,7 @@ function CameraControls({
   const followStep = useRef(new THREE.Vector3());
   const zoomFocus = useRef<'player' | 'overview' | null>(null);
   useFrame((_, dt) => {
-    if(summitRide.current.firstPerson)return;
+    if (summitRide.current.firstPerson || sailRide.current.active)return;
     const p = playerPosition.current;
     const moved = Math.hypot(p.x - lastPosition.current.x, p.z - lastPosition.current.z) > 0.001;
     lastPosition.current = { ...p };
@@ -395,7 +400,7 @@ function CameraControls({
   const targetZoom = useRef(0);
   const zoomAt = useCallback(
     (next: number) => {
-      if(summitRide.current.firstPerson)return;
+      if (summitRide.current.firstPerson || sailRide.current.active)return;
       level.current = clampLevel(next);
       zoomFocus.current = level.current > FITTED_LEVEL ? 'player' : 'overview';
       following.current = false;
@@ -408,11 +413,11 @@ function CameraControls({
       }
       invalidate();
     },
-    [get, invalidate, reduced, summitRide],
+    [get, invalidate, reduced, summitRide, sailRide],
   );
   /** After a level change the camera eases to it; nothing else drives zoom. */
   useFrame(() => {
-    if (!targetZoom.current || summitRide.current.firstPerson) return;
+    if (!targetZoom.current || (summitRide.current.firstPerson || sailRide.current.active)) return;
     const camera = get().camera;
     const gap = targetZoom.current - camera.zoom;
     if (Math.abs(gap) < 0.05) {
@@ -652,9 +657,14 @@ export default function World({
   onAction,
   onPassport,
   onEnterRoom,
+  onSail,
+  sailRequest,
   visitedCount,
   touch,
 }: {
+  onSail: (sailing: boolean) => void;
+  /** Increments when a control outside the canvas asks for the helm. */
+  sailRequest: number;
   onReady?: () => void;
   onProgress?: (progress: WorldLoadProgress) => void;
   roaming?: boolean;
@@ -693,6 +703,10 @@ export default function World({
   const riding=liftStatus.reset===reset && liftStatus.active;
   const [viewStatus,setViewStatus]=useState({reset,enabled:false});
   const firstPerson=riding && viewStatus.reset===reset && viewStatus.enabled;
+  const sailRide=useRef<SailRide>(createSailRide());
+  const traffic=useRef<Pose[]>([]);
+  const [sailing,setSailing]=useState(false);
+  const away=riding||sailing;
   const setSummitView=useCallback((enabled:boolean)=>{summitRide.current.firstPerson=enabled;setViewStatus({reset,enabled});},[reset]);
   useEffect(()=>{summitRide.current=createSummitRide();},[reset]);
   useEffect(() => {
@@ -705,7 +719,7 @@ export default function World({
       frameloop={
         paused
           ? 'never'
-          : (lowPower || reduced) && !moving && !target && !riding
+          : (lowPower || reduced) && !moving && !target && !away
             ? 'demand'
             : 'always'
       }
@@ -724,7 +738,7 @@ export default function World({
     >
       {perf && <RenderProbe sampling={benchmarking && !paused} />}
       <DayNightSky night={night}/>
-      <WorldLight night={night} still={reduced || lowPower} shadows={!lowPower} />
+      <WorldLight night={night} still={reduced || (lowPower && !sailing)} shadows={!lowPower} />
       <Suspense fallback={null}>
         <SceneReady onReady={onReady} onProgress={onProgress} />
         <ReducedMotion.Provider value={reduced || lowPower}>
@@ -734,8 +748,9 @@ export default function World({
               paused={paused}
               reduced={reduced || lowPower}
               lowPower={lowPower}
+              traffic={traffic}
               onWalk={(point) => {
-                if (!riding && walkable(point)) {
+                if (!away && walkable(point)) {
                   setTarget(point);
                   setWalkSequence(value => value + 1);
                 }
@@ -751,15 +766,36 @@ export default function World({
                 key={d.id}
                 district={d}
                 playerPosition={playerPosition}
-                onSelect={d=>{if(!riding)onSelect(d);}}
+                onSelect={d=>{if(!away)onSelect(d);}}
                 night={night}
               />
             ))}
             <SummitLift key={reset} onView={setSummitView} ride={summitRide} player={playerPosition} autonomous={autonomous} character={character} paused={paused} onActive={active=>{setLiftStatus({reset,active});setTarget(null);keys.current.clear();if(active)onNear(null);}}/>
+            <VisitorBoat
+              key={`boat-${reset}`}
+              ride={sailRide}
+              traffic={traffic}
+              player={playerPosition}
+              character={character}
+              keys={keys}
+              request={sailRequest}
+              paused={paused}
+              blocked={riding}
+              reduced={reduced}
+              night={night}
+              onActive={(active) => {
+                setSailing(active);
+                onSail(active);
+                setTarget(null);
+                keys.current.clear();
+                if (active) onNear(null);
+              }}
+            />
             <Companions
               summitRide={summitRide}
+              sailRide={sailRide}
               manualMovement={manualMovement}
-              roaming={roaming && !benchmarking && !riding}
+              roaming={roaming && !benchmarking && !away}
               autonomous={autonomous}
               character={character}
               action={action}
@@ -772,7 +808,7 @@ export default function World({
               onArrive={() => setTarget(null)}
               positionRef={playerPosition}
               reduced={reduced}
-              onSwitch={c=>{if(!riding)onSwitch(c);}}
+              onSwitch={c=>{if(!away)onSwitch(c);}}
               onAction={onAction}
               touch={touch}
             />
@@ -787,7 +823,7 @@ export default function World({
               manualMovement={manualMovement}
               paused={paused}
               night={night}
-              onEnterRoom={()=>{if(!riding)onEnterRoom();}}
+              onEnterRoom={()=>{if(!away)onEnterRoom();}}
             />
             <CollectibleSparks
               allowProximity={manualMovement}
@@ -827,8 +863,9 @@ export default function World({
       </Suspense>
       {firstPerson&&<SummitView ride={summitRide} paused={paused} onExit={()=>setSummitView(false)} onReturn={()=>{setSummitView(false);summitRide.current.returning=true;}}/>}
       <CameraControls
-        firstPerson={firstPerson}
+        firstPerson={firstPerson || sailing}
         summitRide={summitRide}
+        sailRide={sailRide}
         walkSequence={walkSequence}
         reset={reset}
         paused={paused}

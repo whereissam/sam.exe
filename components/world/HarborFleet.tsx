@@ -17,6 +17,7 @@ import {
   commandVessel,
   vesselDock,
   type VesselSpec,
+  type Pose,
   cargoTransfer,
   UNLOAD_SECONDS,
 } from './harbor-fleet';
@@ -234,7 +235,10 @@ export function HarborFleet({
   paused,
   reduced,
   night,
+  traffic,
 }: {
+  /** Where every ship is right now, for the visitor's boat to steer around. */
+  traffic: React.RefObject<Pose[]>;
   paused: boolean;
   reduced: boolean;
   night: boolean;
@@ -263,6 +267,7 @@ export function HarborFleet({
       if (next.phase !== state.phase || next.deliveries !== state.deliveries)
         changed = true;
       const pose = vesselPose(VESSELS[i], next);
+      traffic.current[i] = pose;
       const model = ships.current[i];
       if (model) {
         model.position.set(
