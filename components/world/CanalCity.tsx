@@ -19,8 +19,8 @@ import {
 } from './city-layout';
 
 type Vec = [number, number, number];
-const stone = '#e7e8db';
-const trim = '#faf2dc';
+const stone = '#ecd9b4';
+const trim = '#fbeccb';
 
 function Drum({
   radius,
@@ -101,8 +101,8 @@ function Palazzo({ variant, night }: { variant: number; night: boolean }) {
   const height = 2.4 + (variant % 4) * 0.65;
   const width = 2 + (variant % 3) * 0.28;
   const depth = 2;
-  const wall = ['#e9e2ca', '#d3dfda', '#e6c9aa', '#e4ddca'][variant % 4];
-  const roof = variant % 3 === 0 ? '#b88769' : '#ae785d';
+  const wall = ['#f3dba6', '#a9cfca', '#eda583', '#f2e4c8'][variant % 4];
+  const roof = variant % 3 === 0 ? '#d98a60' : '#cc7452';
   return (
     <group>
       <Block
@@ -173,7 +173,7 @@ function Palazzo({ variant, night }: { variant: number; night: boolean }) {
                   <meshStandardMaterial
                     color={night ? '#ffd895' : '#617c80'}
                     emissive="#ffc77d"
-                    emissiveIntensity={night ? 0.6 : 0}
+                    emissiveIntensity={night ? 1.5 : 0}
                   />
                 </mesh>
                 <Block
@@ -358,7 +358,7 @@ function Watercourse({
           <Block
             at={[0, -0.07, 0]}
             size={[width + 0.18, 0.14, BRIDGE_HALF_DEPTH * 2]}
-            color={floor === 0 ? '#e6dfca' : '#eee8d7'}
+            color={floor === 0 ? '#e9d3a6' : '#efdcb4'}
           />
           {[-1, 1].map((side) => (
             <Block
@@ -380,12 +380,15 @@ function Ring({
   y,
   color,
   gap = 0,
+  water = 0,
 }: {
   inner: number;
   outer: number;
   y: number;
   color: string;
   gap?: number;
+  /** Light still water keeps of its own, so shade never turns it to ink. */
+  water?: number;
 }) {
   const arcs = gap
     ? CITY_WATER_ANGLES.map((angle, i) => ({
@@ -404,6 +407,8 @@ function Ring({
           <meshStandardMaterial
             color={color}
             roughness={0.72}
+            emissive="#1c98a4"
+            emissiveIntensity={water}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -466,14 +471,14 @@ export function CanalCity({
               radius={t.outer}
               height={t.y + 4.6}
               y={(t.y - 5.4) / 2}
-              color={tier === 0 ? '#9cb6bc' : '#c5d1cd'}
+              color={tier === 0 ? '#dfc79c' : '#e6d0a6'}
             />
             <Paving
               inner={t.inner}
               outer={t.outer}
               width={CITY_WATERCOURSES[2 - tier].width}
               y={t.y}
-              color={tier === 0 ? '#e6dfca' : '#eee8d7'}
+              color={tier === 0 ? '#e9d3a6' : '#efdcb4'}
             />
             <Ring
               inner={Math.max(0, t.inner)}
@@ -502,7 +507,7 @@ export function CanalCity({
                   (CITY_WATERCOURSES[2 - tier].width / 2 + 0.04) /
                   (t.outer - offset)
                 }
-                color="#c0c7bd"
+                color="#cfb78a"
               />
             ))}
             <mesh position={[0, t.y - 0.4, 0]}>
@@ -541,7 +546,7 @@ export function CanalCity({
                     >
                       <mesh position={[0, 1.12, -0.01]}>
                         <planeGeometry args={[1.1, 2.24]} />
-                        <meshStandardMaterial color="#477783" />
+                        <meshStandardMaterial color="#2f6f7c" />
                       </mesh>
                       <Arch width={1.1} height={2.2} depth={0.22} />
                     </group>
@@ -549,7 +554,7 @@ export function CanalCity({
                       <Block
                         at={[0, t.y - 1.7, t.outer + 0.05]}
                         size={[0.22, 2.8, 0.28]}
-                        color="#e2e2d5"
+                        color="#f0dcb4"
                       />
                     )}
                   </group>
@@ -560,7 +565,7 @@ export function CanalCity({
         ))}
         {CITY_CANALS.map((c, i) => (
           <group key={i}>
-            <Ring inner={c.inner} outer={c.outer} y={c.y} color="#67b8c4" />
+            <Ring inner={c.inner} outer={c.outer} y={c.y} color="#55b9c2" water={night ? 0.1 : 0.42} />
             <Ring
               inner={c.outer - 0.12}
               outer={c.outer + 0.12}
@@ -585,7 +590,7 @@ export function CanalCity({
                       1.5 / c.outer,
                   ]}
                 />
-                <meshStandardMaterial color="#d9decc" side={THREE.DoubleSide} />
+                <meshStandardMaterial color="#dcc79c" side={THREE.DoubleSide} />
               </mesh>
             ))}
           </group>
@@ -608,7 +613,7 @@ export function CanalCity({
                 <Block
                   at={[0, c.floor + 0.025, c.end - 0.17]}
                   size={[c.width + 0.24, 0.05, 0.36]}
-                  color={c.floor === 0 ? '#e6dfca' : '#eee8d7'}
+                  color={c.floor === 0 ? '#e9d3a6' : '#efdcb4'}
                 />
                 <Cascade
                   at={[0, c.bottom, c.end]}
@@ -643,7 +648,7 @@ export function CanalCity({
                   halfAngle * 2,
                 ]}
               />
-              <meshStandardMaterial color="#e5dac1" roughness={1} />
+              <meshStandardMaterial color="#f2e2bd" roughness={1} />
             </mesh>
             <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]}>
               <ringGeometry
@@ -676,14 +681,14 @@ export function CanalCity({
               <Block
                 at={[0, -0.12, 0]}
                 size={[s.width, 0.24, length]}
-                color="#e7e7d9"
+                color="#eedbb3"
               />
               {Array.from({ length: 20 }, (_, step) => (
                 <Block
                   key={step}
                   at={[0, 0.008, -length / 2 + (step * length) / 20]}
                   size={[s.width, 0.016, 0.035]}
-                  color="#9cb3b6"
+                  color="#bd9d6d"
                 />
               ))}
               {[-1, 1].map((side) => (

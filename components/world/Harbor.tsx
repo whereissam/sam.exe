@@ -13,6 +13,9 @@ import { GroundLabel } from './GroundLabel';
 import { CITY_TREES } from './city-layout';
 import { CanalCity } from './CanalCity';
 import { OceanBackdrop } from './OceanBackdrop';
+import { StaticBatch } from './StaticBatch';
+import { Greenery } from './Greenery';
+import { Lanterns } from './Lanterns';
 import { clockHandAngles } from './clock-time';
 
 type Vec = [number, number, number];
@@ -34,41 +37,35 @@ export function HarborBlock({
     </mesh>
   );
 }
-function HarborTree({ at, palm = false }: { at: Vec; palm?: boolean }) {
+function HarborPalm({ at }: { at: Vec }) {
   return (
-    <group position={at}>
+    <group position={at} scale={1.35}>
       <HarborBlock
         at={[0, 0.7, 0]}
         size={[0.15, 1.4, 0.15]}
         color="#99714f"
-        rotation={[0, 0, palm ? -0.12 : 0]}
+        rotation={[0, 0, -0.12]}
       />
-      {palm ? (
-        Array.from({ length: 6 }, (_, i) => (
-          <group
-            key={i}
-            position={[0, 1.5, 0]}
-            rotation={[0, (i * Math.PI) / 3, 0]}
+      {Array.from({ length: 6 }, (_, i) => (
+        <group
+          key={i}
+          position={[0, 1.5, 0]}
+          rotation={[0, (i * Math.PI) / 3, 0]}
+        >
+          <mesh
+            position={[0.38, -0.1, 0]}
+            rotation={[0, 0, -0.35]}
+            scale={[1, 0.16, 0.35]}
+            castShadow
           >
-            <mesh
-              position={[0.38, -0.1, 0]}
-              rotation={[0, 0, -0.35]}
-              scale={[1, 0.16, 0.35]}
-            >
-              <icosahedronGeometry args={[0.75, 0]} />
-              <meshStandardMaterial
-                color={i % 2 ? '#88aa66' : '#b1bd75'}
-                flatShading
-              />
-            </mesh>
-          </group>
-        ))
-      ) : (
-        <mesh position={[0, 1.45, 0]} scale={[1, 1.1, 1]} castShadow>
-          <icosahedronGeometry args={[0.75, 1]} />
-          <meshStandardMaterial color="#9db775" flatShading />
-        </mesh>
-      )}
+            <icosahedronGeometry args={[0.75, 0]} />
+            <meshStandardMaterial
+              color={i % 2 ? '#6f9f45' : '#97b352'}
+              flatShading
+            />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
@@ -360,16 +357,18 @@ export function Harbor({
   night,
   paused,
   reduced,
+  lowPower,
   onWalk,
 }: {
   night: boolean;
   paused: boolean;
   reduced: boolean;
+  lowPower: boolean;
   onWalk: (p: { x: number; z: number }) => void;
 }) {
   return (
     <group>
-      <OceanBackdrop night={night} paused={paused} reduced={reduced} />
+      <OceanBackdrop />
       <group
         onClick={(event) => {
           if (
@@ -383,10 +382,18 @@ export function Harbor({
           event.stopPropagation();
         }}
       >
-        <CanalCity night={night} paused={paused} reduced={reduced} />
-        {CITY_TREES.map((tree, i) => <HarborTree key={i} at={[tree.x, tree.y, tree.z]} palm={i < 2} />)}
+        <StaticBatch version={night}>
+          <CanalCity night={night} paused={paused} reduced={reduced} />
+          {CITY_TREES.slice(0, 2).map((tree) => (
+            <HarborPalm key={tree.x} at={[tree.x, tree.y, tree.z]} />
+          ))}
+        </StaticBatch>
       </group>
-      <HarborCourtyard night={night} />
+      <Greenery lowPower={lowPower} still={reduced} />
+      <Lanterns night={night} />
+      <StaticBatch version={night}>
+        <HarborCourtyard night={night} />
+      </StaticBatch>
       <group position={[0, harborHeight({ x: 0, z: CLOCK_Z }), CLOCK_Z]}>
         <CanalHouse color="#e0b785" night={night} paused={paused} tower />
       </group>

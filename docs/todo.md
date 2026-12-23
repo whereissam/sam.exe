@@ -2,6 +2,19 @@
 
 Updated: 2026-09-11. Unchecked items are pending; optional ideas are not launch requirements.
 
+## Visual richness pass — benchmark: Bruno Simon's folio (2026-12-23)
+
+The island read as a clean but bare model next to [bruno-simon.com](https://bruno-simon.com): strong ambient light flattened it, planting was sparse, water had no shoreline, and the opening view cost 3,542 draw calls.
+
+Done 2026-12-23 on `feat/island-visuals`:
+
+- [x] Merge the static city meshes ([static-batch.ts](../components/world/static-batch.ts)). Opening view at 1440×900: 3,542 → 1,210 draw calls, including the new planting; hidden originals still take clicks.
+- [x] Rework the sun, sky fill and shadow coverage, ease between day and night, and warm the palette ([WorldLight.tsx](../components/world/WorldLight.tsx)).
+- [x] Add swaying trees, lawns, grass and drifting petals ([Greenery.tsx](../components/world/Greenery.tsx)). Tree trunks stand only inside existing collision circles, so walking routes are unchanged.
+- [x] Add shoreline foam and a turquoise shelf ([OceanBackdrop.tsx](../components/world/OceanBackdrop.tsx)), and wall lanterns with door-light pools at night ([Lanterns.tsx](../components/world/Lanterns.tsx)).
+- [x] Render phones at up to 1.5× with antialiasing instead of a pixelated 1×.
+- [ ] Check frame rate and battery on a real phone; only an emulated viewport on a Mac was measured.
+
 ## Completed checklist pass — 2026-09-11
 
 Browser evidence and limitations: [checklist review](../reports/checklist-review-2026-09-11.md).

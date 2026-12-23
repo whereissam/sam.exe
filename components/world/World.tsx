@@ -2,11 +2,11 @@
 import SummitLift from './SummitLift';
 import SummitView from './SummitView';
 import DayNightSky from './DayNightSky';
+import { WorldLight } from './WorldLight';
 import { createSummitRide, type SummitRide } from './summit-lift';
 import { BEACON_SPOT, PASSPORT_POST, harborHeight } from './island-layout';
 import { GroundLabel } from './GroundLabel';
 import { safeCityCamera } from './city-camera';
-import { oceanHorizon } from './OceanBackdrop';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Float, Html, OrbitControls, Sparkles, useProgress } from '@react-three/drei';
 import {
@@ -709,7 +709,7 @@ export default function World({
             ? 'demand'
             : 'always'
       }
-      dpr={lowPower ? 1 : [1, 1.7]}
+      dpr={lowPower ? [1, 1.5] : [1, 1.7]}
       orthographic
       camera={{
         position: ISLAND_ENTRY_CAMERA,
@@ -718,27 +718,13 @@ export default function World({
         far: 250,
       }}
       gl={{
-        antialias: !lowPower,
+        antialias: true,
         powerPreference: lowPower ? 'low-power' : 'default',
       }}
     >
-      <color attach="background" args={[night ? oceanHorizon.night : oceanHorizon.day]} />
       {perf && <RenderProbe sampling={benchmarking && !paused} />}
       <DayNightSky night={night}/>
-      <ambientLight intensity={night ? 0.28 : 1.2} />
-      <hemisphereLight args={[night?'#829fc9':'#e7f5ff',night?'#233c52':'#78969e',night?.5:1.35]} />
-      <directionalLight
-        position={[-6, 12, 6]}
-        color={night?"#b7cff5":"#fff0d7"}
-        intensity={night ? .65 : 2}
-        castShadow={!lowPower}
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-25}
-        shadow-camera-right={25}
-        shadow-camera-top={25}
-        shadow-camera-bottom={-25}
-        shadow-normalBias={0.04}
-      />
+      <WorldLight night={night} still={reduced || lowPower} shadows={!lowPower} />
       <Suspense fallback={null}>
         <SceneReady onReady={onReady} onProgress={onProgress} />
         <ReducedMotion.Provider value={reduced || lowPower}>
@@ -747,6 +733,7 @@ export default function World({
               night={night}
               paused={paused}
               reduced={reduced || lowPower}
+              lowPower={lowPower}
               onWalk={(point) => {
                 if (!riding && walkable(point)) {
                   setTarget(point);
