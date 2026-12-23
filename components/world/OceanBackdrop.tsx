@@ -22,6 +22,8 @@ const vertexShader = `
 const fragmentShader = `
   uniform float time;
   uniform float night;
+  uniform vec3 boat;
+  uniform vec3 bow;
   uniform vec2 cityCenter;
   uniform float cityRadius;
   uniform vec3 deep[2];
@@ -79,9 +81,28 @@ const fragmentShader = `
     float glow = exp(-max(shore, 0.0) * 0.5) * (0.12 + lamps * (0.5 + 0.5 * noise(vec2(p.x, p.y * 3.0) + time * 0.5)));
     color += vec3(1.0, 0.5, 0.17) * glow * night * 0.6;
 
+    // Under sail the camera is low: long swells, sun glitter, and the hull's own
+    // shadow and foam, which tie the boat to the water it sits in.
+    if (boat.z > 0.5) {
+      vec2 off = p - boat.xy;
+      float away = length(off);
+      float roll = noise(p * vec2(0.16, 0.3) + time * vec2(0.12, 0.2))
+                 + 0.5 * noise(p * vec2(0.5, 0.8) - time * vec2(0.2, 0.13));
+      color *= 0.84 + roll * 0.22 * (1.0 - smoothstep(30.0, 90.0, away) * 0.6);
+      float near = 1.0 - smoothstep(14.0, 60.0, away);
+      float glint = noise(p * 3.1 + time * 0.9) * noise(p * 4.7 - time * 0.7 + 5.0);
+      color += smoothstep(0.54, 0.68, glint) * smoothstep(0.55, 0.95, roll) * near * mix(vec3(0.55, 0.5, 0.36), vec3(0.12, 0.17, 0.28), night);
+      float lift = clamp(bow.z / 2.5, 0.0, 1.0);
+      vec2 local = vec2(dot(off, vec2(bow.y, -bow.x)) / (0.95 + lift), dot(off, bow.xy) / (1.75 + lift));
+      float hull = length(local);
+      color *= 1.0 - (1.0 - smoothstep(0.5, 1.25 + lift, hull)) * mix(0.42, 0.3, lift);
+      float lace = smoothstep(0.86, 0.98, hull) * smoothstep(1.3, 1.08, hull + noise(p * 3.0 + time) * 0.22);
+      color = mix(color, mix(vec3(0.93, 0.99, 0.97), vec3(0.4, 0.55, 0.72), night), lace * 0.8 * (1.0 - lift));
+    }
+
     // The sea dissolves into the same haze as the sky before its mesh ends.
     // World-space distance keeps the composition stable as the visitor orbits.
-    float haze = smoothstep(24.0, 95.0, length(p));
+    float haze = mix(smoothstep(24.0, 95.0, length(p)), smoothstep(38.0, 190.0, distance(p, boat.xy)), step(0.5, boat.z));
     color = mix(color, mix(horizon[0], horizon[1], night), haze);
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
@@ -97,6 +118,8 @@ export function OceanBackdrop() {
     () => ({
       time: atmosphere.time,
       night: atmosphere.night,
+      boat: atmosphere.boat,
+      bow: atmosphere.bow,
       cityCenter: { value: new THREE.Vector2(CITY_CENTER.x, CITY_CENTER.z) },
       cityRadius: { value: CITY_TERRACES[0].outer + 0.05 },
       deep: pair('#1480b4', '#0d2c50'),

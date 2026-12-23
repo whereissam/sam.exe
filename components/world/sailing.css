@@ -142,3 +142,41 @@
     font-size: 12px;
   }
 }
+
+.sail-fuel {
+  align-self: center;
+  width: 64px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #18343b80;
+}
+.sail-fuel > span {
+  display: block;
+  height: 100%;
+  background: #ffc857;
+  transform-origin: left;
+}
+/* Above the throttle, where the right thumb already is. */
+.sail-boost {
+  display: none;
+  position: absolute;
+  right: 16px;
+  bottom: calc(max(24px, env(safe-area-inset-bottom)) + 76px);
+  width: 76px;
+  height: 60px;
+  border: 1px solid #ffc857;
+  border-radius: 30px;
+  color: #38331f;
+  background: #ffc857e6;
+  font: inherit;
+  font-size: 14px;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+@media (hover: none) {
+  .sail-boost {
+    display: block;
+  }
+}

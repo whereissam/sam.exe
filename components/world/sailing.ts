@@ -4,7 +4,7 @@ import { HARBOR_DOCKS, SEA_LEVEL, type Pose } from './harbor-fleet';
 /** The visitor's boat: arcade handling, floating things to knock about, and a
  *  lap of buoy gates. Pure state, so tests can sail it without a browser. */
 export type Boat = Pose & { speed: number; rudder: number };
-export type Helm = { throttle: number; turn: number };
+export type Helm = { throttle: number; turn: number; boost?: boolean };
 export type Float = {
   kind: 'buoy' | 'barrel' | 'crate';
   x: number;
@@ -17,6 +17,8 @@ export type Float = {
   tiltSpeed: number;
   tiltHeading: number;
   hit: boolean;
+  /** Crates rammed hard enough come apart. */
+  broken: boolean;
 };
 export type Race = {
   next: number;
@@ -32,6 +34,7 @@ export type SailRide = {
 };
 
 export const TOP_SPEED = 10;
+export const BOOST_SPEED = 16;
 const REVERSE_SPEED = 3;
 export const WALL_RADIUS = 27.2;
 export const SEA_RADIUS = 58;
@@ -74,6 +77,7 @@ const floating = (
   tiltSpeed: 0,
   tiltHeading: 0,
   hit: false,
+  broken: false,
 });
 /** Loose cargo sits in little triangles, like pins waiting for a bowling ball. */
 export function createFloats(): Float[] {
@@ -188,7 +192,10 @@ export function stepBoat(
 ) {
   dt = Math.min(dt, 0.05);
   const throttle = clamp(helm.throttle, -1, 1);
-  const goal = throttle >= 0 ? throttle * TOP_SPEED : throttle * REVERSE_SPEED;
+  const goal =
+    throttle >= 0
+      ? throttle * (helm.boost ? BOOST_SPEED : TOP_SPEED)
+      : throttle * REVERSE_SPEED;
   // Way comes on slowly, is lost slower, and reversing brakes hard.
   const rate = throttle === 0 ? 0.55 : goal * boat.speed < 0 ? 2.4 : 1.05;
   boat.speed += (goal - boat.speed) * (1 - Math.exp(-rate * dt));
@@ -235,9 +242,15 @@ export function stepBoat(
   return impact;
 }
 
+export const SMASH_SPEED = 7;
 const RADIUS = { buoy: 0.42, barrel: 0.4, crate: 0.46 };
 /** Pushes the floating things around. Returns how many were struck this step. */
-export function stepFloats(floats: Float[], boat: Boat, dt: number) {
+export function stepFloats(
+  floats: Float[],
+  boat: Boat,
+  dt: number,
+  onStrike?: (float: Float, closing: number) => void,
+) {
   dt = Math.min(dt, 0.05);
   const hull = [...hullCircles(boat), boat];
   const bvx = Math.sin(boat.yaw) * boat.speed;
@@ -250,6 +263,7 @@ export function stepFloats(floats: Float[], boat: Boat, dt: number) {
     f.tiltSpeed += force * 0.9;
   };
   for (const f of floats) {
+    if (f.broken) continue;
     for (const part of hull) {
       const dx = f.x - part.x;
       const dz = f.z - part.z;
@@ -267,12 +281,16 @@ export function stepFloats(floats: Float[], boat: Boat, dt: number) {
         f.hit = true;
         struck++;
       }
+      f.broken = f.kind === 'crate' && closing > SMASH_SPEED;
+      if (closing > 1) onStrike?.(f, closing);
+      if (f.broken) break;
     }
   }
   for (let i = 0; i < floats.length; i++)
     for (let j = i + 1; j < floats.length; j++) {
       const a = floats[i];
       const b = floats[j];
+      if (a.broken || b.broken) continue;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const reach = RADIUS[a.kind] + RADIUS[b.kind];
@@ -313,6 +331,75 @@ export function stepFloats(floats: Float[], boat: Boat, dt: number) {
     f.tilt = clamp(f.tilt + f.tiltSpeed * dt, -1.35, 1.35);
   }
   return struck;
+}
+
+/** Floating ramps on the racing line, each climbed in the direction of the lap. */
+export const RAMP = { length: 5.4, width: 3.4, height: 1.55 };
+export const RAMPS: Pose[] = [0, 2, 4, 6].map((gate) => {
+  const angle = GATES[gate] + Math.PI / 8;
+  return { ...cityPoint(49, angle), yaw: angle + Math.PI / 2 };
+});
+export type Air = { height: number; rise: number; time: number };
+export const createAir = (): Air => ({ height: 0, rise: 0, time: 0 });
+const GRAVITY = 11;
+/** How high the ramp stands under a point, or 0 on open water. */
+export function rampHeight(p: { x: number; z: number }) {
+  for (const ramp of RAMPS) {
+    const dx = p.x - ramp.x;
+    const dz = p.z - ramp.z;
+    const along = dx * Math.sin(ramp.yaw) + dz * Math.cos(ramp.yaw);
+    const across = dx * Math.cos(ramp.yaw) - dz * Math.sin(ramp.yaw);
+    if (Math.abs(across) < RAMP.width / 2 && Math.abs(along) < RAMP.length / 2)
+      return (along / RAMP.length + 0.5) * RAMP.height;
+  }
+  return 0;
+}
+/** Carries the boat up ramps and through the air. `from` is where it was before
+ *  this step. Returns the landing speed, or -1 when a ramp's side stopped it. */
+export function stepAir(air: Air, boat: Boat, from: Pose, dt: number) {
+  dt = Math.min(dt, 0.05);
+  const surface = rampHeight(boat);
+  if (surface > air.height + 0.4) {
+    // The sides and the tall end are solid.
+    boat.x = from.x;
+    boat.z = from.z;
+    const blow = Math.abs(boat.speed);
+    boat.speed *= -0.25;
+    return blow > 1 ? -1 : 0;
+  }
+  if (surface > 0 && air.height <= surface + 0.02) {
+    air.rise = dt > 0 ? Math.max(0, (surface - rampHeight(from)) / dt) : 0;
+    // The first step on or a sideways slip is not a launch.
+    air.rise = Math.min(
+      air.rise,
+      (Math.abs(boat.speed) * RAMP.height) / RAMP.length,
+    );
+    air.height = surface;
+    air.time = 0;
+    return 0;
+  }
+  if (air.height <= 0 && air.rise <= 0) return 0;
+  air.rise -= GRAVITY * dt;
+  air.height += air.rise * dt;
+  air.time += dt;
+  const floor = surface;
+  if (air.height > floor) return 0;
+  const landing = -air.rise;
+  air.height = floor;
+  air.rise = 0;
+  return Math.max(0, landing);
+}
+
+/** Boost drains in about two seconds and refills in five; an emptied tank must
+ *  recover a little before it answers again, so it cannot stutter. */
+export type Tank = { fuel: number; spent: boolean };
+export const createTank = (): Tank => ({ fuel: 1, spent: false });
+export function stepTank(tank: Tank, wanted: boolean, dt: number) {
+  if (tank.spent && tank.fuel > 0.25) tank.spent = false;
+  const firing = wanted && !tank.spent && tank.fuel > 0;
+  tank.fuel = clamp(tank.fuel + (firing ? -dt / 2.2 : dt / 5), 0, 1);
+  if (firing && tank.fuel === 0) tank.spent = true;
+  return firing;
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

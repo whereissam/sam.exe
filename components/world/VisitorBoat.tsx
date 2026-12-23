@@ -14,6 +14,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Anchor } from 'lucide-react';
 import { playSound } from '../audio/sound';
+import { openSea, type SeaSound } from '../audio/sea-sound';
+import { atmosphere } from './atmosphere';
+import { SeaScenery } from './SeaScenery';
+import { POOL, createSpray, splash, stepSpray, throwBit } from './spray';
 import { CITY_CENTER, cityPoint } from './city-layout';
 import { SEA_LEVEL, type Pose } from './harbor-fleet';
 import type { Point } from './movement';
@@ -25,13 +29,20 @@ import {
   MOORING,
   TOP_SPEED,
   WALL_RADIUS,
+  RAMP,
+  RAMPS,
+  createAir,
   createFloats,
+  createTank,
+  rampHeight,
   createRace,
   mooredBoat,
   readBestLap,
+  stepAir,
   stepBoat,
   stepFloats,
   stepRace,
+  stepTank,
   type SailRide,
 } from './sailing';
 import './sailing.css';
@@ -201,6 +212,40 @@ function crateGeometry() {
   ]);
 }
 
+/** A plank ramp on barrels, climbing toward +Z. */
+function rampGeometry() {
+  const { length, width, height } = RAMP;
+  const slope = Math.atan2(height, length);
+  const parts = Array.from({ length: 9 }, (_, i) => {
+    const along = (i + 0.5) / 9;
+    const plank = new THREE.BoxGeometry(width, 0.12, length / 9 - 0.05);
+    plank.rotateX(-slope);
+    return tinted(plank, i % 2 ? '#e4572e' : '#fbeccb', [
+      0,
+      along * height - 0.04,
+      (along - 0.5) * length,
+    ]);
+  });
+  for (const side of [-1, 1]) {
+    const rail = new THREE.BoxGeometry(0.12, 0.3, length * 1.04);
+    rail.rotateX(-slope);
+    parts.push(tinted(rail, '#8a5a3a', [side * (width / 2), height / 2, 0]));
+    for (const along of [0.45, 0.92])
+      parts.push(
+        box(
+          [
+            side * (width / 2 - 0.2),
+            along * height * 0.5 - 0.25,
+            (along - 0.5) * length,
+          ],
+          [0.26, along * height + 0.3, 0.26],
+          '#8a5a3a',
+        ),
+      );
+  }
+  return mergeGeometries(parts);
+}
+
 /** Lies flat, pointing along +Z like every bow. */
 function arrowGeometry() {
   const shape = new THREE.Shape();
@@ -352,6 +397,17 @@ export default function VisitorBoat({
   const cargoText = useRef<HTMLSpanElement>(null);
   const [toast, setToast] = useState<string | null>(null);
   const wake = useWake();
+  const air = useRef(createAir());
+  const tank = useRef(createTank());
+  const firing = useRef(false);
+  const shake = useRef(0);
+  const freeze = useRef(0);
+  const sea = useRef<SeaSound | null>(null);
+  const gull = useRef(3);
+  const mist = useRef(0);
+  const spray = useMemo(createSpray, []);
+  const drops = useRef<THREE.InstancedMesh>(null);
+  const fuel = useRef<HTMLSpanElement>(null);
   const geometry = useMemo(
     () => ({
       boat: boatGeometry(),
@@ -359,6 +415,8 @@ export default function VisitorBoat({
       barrel: barrelGeometry(),
       crate: crateGeometry(),
       arrow: arrowGeometry(),
+      ramp: rampGeometry(),
+      drop: new THREE.IcosahedronGeometry(1, 0),
     }),
     [],
   );
@@ -384,6 +442,9 @@ export default function VisitorBoat({
     shore.current = { ...player.current };
     chase.current = { yaw: MOORING.yaw, settled: false };
     wake.points.length = 0;
+    air.current = createAir();
+    tank.current = createTank();
+    shake.current = freeze.current = 0;
     ride.current.character = character;
     ride.current.leaving = false;
     ride.current.active = true;
@@ -419,14 +480,28 @@ export default function VisitorBoat({
   useEffect(() => {
     if (!active) return;
     const key = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || paused) return;
+      if (paused) return;
+      const name = event.key.toLowerCase();
+      // The page clears released keys, so boost only has to be added here.
+      if (name === 'shift') keys.current.add('shift');
+      if (name === 'h' && !event.repeat && !event.metaKey && !event.ctrlKey)
+        sea.current?.horn();
+      if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopImmediatePropagation();
       leave();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  }, [active, paused, leave]);
+  }, [active, paused, leave, keys]);
+  // The layers run only while someone is at the helm of a moving world.
+  useEffect(() => {
+    if (!active || paused) return;
+    return () => {
+      sea.current?.stop();
+      sea.current = null;
+    };
+  }, [active, paused]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 3200);
@@ -456,6 +531,10 @@ export default function VisitorBoat({
       turn: new THREE.Quaternion(),
       axis: new THREE.Vector3(),
       one: new THREE.Vector3(1, 1, 1),
+      none: new THREE.Vector3(0, 0, 0),
+      size: new THREE.Vector3(),
+      euler: new THREE.Euler(),
+      color: new THREE.Color(),
       look: new THREE.Vector3(),
     }),
     [],
@@ -474,7 +553,11 @@ export default function VisitorBoat({
         pose.turn.setFromAxisAngle(pose.axis, f.tilt + bob * 0.8);
         mesh.setMatrixAt(
           slot++,
-          pose.matrix.compose(pose.at, pose.turn, pose.one),
+          pose.matrix.compose(
+            pose.at,
+            pose.turn,
+            f.broken ? pose.none : pose.one,
+          ),
         );
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -482,10 +565,43 @@ export default function VisitorBoat({
   }, [pose]);
   useEffect(drawFloats, [drawFloats]);
 
+  const drawSpray = useCallback(() => {
+    const mesh = drops.current;
+    if (!mesh) return;
+    spray.bits.forEach((bit, i) => {
+      const alive = bit.life > 0;
+      const left = alive ? Math.min(1, (bit.life / bit.span) * 1.6) : 0;
+      pose.at.set(bit.x, bit.y, bit.z);
+      if (bit.plank)
+        pose.size
+          .set(bit.size * 3.4, bit.size * 0.5, bit.size)
+          .multiplyScalar(left);
+      else pose.size.setScalar(bit.size * left);
+      pose.turn.setFromEuler(
+        pose.euler.set(bit.life * bit.spin, i, bit.life * bit.spin * 0.6),
+      );
+      mesh.setMatrixAt(i, pose.matrix.compose(pose.at, pose.turn, pose.size));
+      if (alive) mesh.setColorAt(i, pose.color.setHex(bit.color));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [pose, spray]);
+  // Colours must exist before the first draw or the shader ignores them later.
+  useEffect(() => {
+    for (let i = 0; i < POOL; i++)
+      drops.current?.setColorAt(i, pose.color.set('#ffffff'));
+    drawSpray();
+  }, [drawSpray, pose]);
+
   // Before the travellers move, so whoever is aboard shares this frame's pose.
   useFrame((_, delta) => {
     if (paused) return;
-    const dt = Math.min(delta, 0.05);
+    let dt = Math.min(delta, 0.05);
+    // A heavy hit holds the world still for a couple of frames.
+    if (freeze.current > 0) {
+      freeze.current -= dt;
+      dt *= 0.12;
+    }
     if (!reduced || active) time.current += dt;
     const b = boat.current;
     const r = ride.current;
@@ -511,19 +627,156 @@ export default function VisitorBoat({
       const on = (...names: string[]) =>
         Number(names.some((name) => k.has(name)));
       const from = { x: b.x, z: b.z, yaw: b.yaw };
+      // Boost alone also drives, since one thumb cannot hold two buttons.
+      const throttle = on('w', 'arrowup') - on('s', 'arrowdown') || on('shift');
+      const boost = stepTank(tank.current, k.has('shift') && throttle > 0, dt);
+      if (boost && !firing.current) sea.current?.boost();
+      firing.current = boost;
+      const water = SEA_LEVEL - 0.25;
+      const jolt = (amount: number) => {
+        shake.current = Math.min(1, Math.max(shake.current, amount));
+      };
+      const flying = air.current.height > 0.7;
       const impact = stepBoat(
         b,
-        {
-          throttle: on('w', 'arrowup') - on('s', 'arrowdown'),
-          turn: on('a', 'arrowleft') - on('d', 'arrowright'),
-        },
+        { throttle, turn: on('a', 'arrowleft') - on('d', 'arrowright'), boost },
         traffic.current,
         dt,
       );
-      const struck = stepFloats(floats.current, b, dt);
-      if (impact > 0.3 || struck) playSound('splash');
+      const bowX = b.x + Math.sin(b.yaw) * 1.2;
+      const bowZ = b.z + Math.cos(b.yaw) * 1.2;
+      if (impact > 0.12) {
+        sea.current?.hit('wall', impact);
+        jolt(impact);
+        splash(
+          spray,
+          { x: bowX, y: water, z: bowZ },
+          Math.round(impact * 46),
+          1.5 + impact * 2,
+        );
+      }
+      const wasUp = air.current.time;
+      const landing = stepAir(air.current, b, from, dt);
+      if (landing < 0) {
+        sea.current?.hit('ramp', 0.8);
+        jolt(0.6);
+      } else if (landing > 1.2) {
+        const force = Math.min(1, landing / 7);
+        sea.current?.hit('landing', force);
+        jolt(force * 0.8);
+        splash(
+          spray,
+          { x: b.x, y: water, z: b.z },
+          40 + Math.round(force * 70),
+          2 + force * 3,
+          {
+            x: Math.sin(b.yaw) * b.speed * 0.3,
+            z: Math.cos(b.yaw) * b.speed * 0.3,
+          },
+        );
+        if (wasUp > 0.75) setToast(`Big air · ${wasUp.toFixed(1)}s`);
+      }
+      stepFloats(
+        floats.current,
+        flying ? { ...b, x: 0, z: 1e4 } : b,
+        dt,
+        (f, closing) => {
+          const force = Math.min(1, closing / 11);
+          sea.current?.hit(f.kind, force);
+          jolt(force * (f.broken ? 0.6 : 0.3));
+          splash(
+            spray,
+            { x: f.x, y: water, z: f.z },
+            8 + Math.round(force * 18),
+            1.2 + force * 1.6,
+          );
+          if (!f.broken) return;
+          if (!reduced) freeze.current = 0.05;
+          for (let i = 0; i < 16; i++) {
+            const a = Math.random() * 6.28;
+            throwBit(spray, {
+              x: f.x,
+              y: water + 0.4,
+              z: f.z,
+              vx:
+                Math.sin(a) * (1 + Math.random() * 3) +
+                Math.sin(b.yaw) * b.speed * 0.5,
+              vy: 3 + Math.random() * 4,
+              vz:
+                Math.cos(a) * (1 + Math.random() * 3) +
+                Math.cos(b.yaw) * b.speed * 0.5,
+              size: 0.06 + Math.random() * 0.06,
+              life: 2.4 + Math.random() * 1.6,
+              color: i % 3 ? 0xd2a35f : 0x94683a,
+              plank: true,
+              spin: 4 + Math.random() * 6,
+            });
+          }
+        },
+      );
+      // Two sheets of water peel off the bow, thicker the harder it is driven.
+      const drive = Math.abs(b.speed) / TOP_SPEED;
+      mist.current =
+        drive > 0.3 && air.current.height < 0.1 && !reduced
+          ? mist.current + dt * drive * 130
+          : 0;
+      for (; mist.current >= 1; mist.current--) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const out = (1 + Math.random() * 1.6) * drive;
+        throwBit(spray, {
+          x: bowX + Math.cos(b.yaw) * side * 0.35,
+          y: water + 0.1,
+          z: bowZ - Math.sin(b.yaw) * side * 0.35,
+          vx: Math.cos(b.yaw) * side * out + Math.sin(b.yaw) * b.speed * 0.35,
+          vy: (1 + Math.random() * 1.7) * drive,
+          vz: -Math.sin(b.yaw) * side * out + Math.cos(b.yaw) * b.speed * 0.35,
+          size: 0.02 + Math.random() * 0.05,
+          life: 0.45 + Math.random() * 0.4,
+          color: 0xffffff,
+          plank: false,
+          spin: 0,
+        });
+      }
+      sea.current ??= openSea();
+      sea.current?.update({
+        effort: b.speed / TOP_SPEED,
+        throttle,
+        boost,
+        airborne: air.current.height > 0.15 && rampHeight(b) === 0,
+      });
+      gull.current -= dt;
+      if (gull.current < 0) {
+        gull.current = 5 + Math.random() * 9;
+        sea.current?.gull(0.5 + Math.random() * 0.5);
+      }
+      if (fuel.current) {
+        fuel.current.style.transform = `scaleX(${tank.current.fuel.toFixed(3)})`;
+        fuel.current.style.opacity = tank.current.spent ? '0.4' : '1';
+      }
       const event = stepRace(race.current, from, b, dt);
-      if (event === 'gate') playSound('discover');
+      if (event) {
+        sea.current?.gate(race.current.next);
+        for (const radius of [GATE_INNER, GATE_OUTER]) {
+          const p = cityPoint(
+            radius,
+            GATES[(race.current.next + GATES.length - 1) % GATES.length],
+          );
+          for (let i = 0; i < (event === 'lap' ? 60 : 22); i++)
+            throwBit(spray, {
+              x: p.x,
+              y: water + 1.2,
+              z: p.z,
+              vx: (Math.random() - 0.5) * 5,
+              vy: 4 + Math.random() * 5,
+              vz: (Math.random() - 0.5) * 5,
+              size: 0.07 + Math.random() * 0.05,
+              life: 1.4 + Math.random(),
+              color: [0xffb020, 0xe8401c, 0xffffff, 0x16a5ad][i % 4],
+              plank: true,
+              spin: 5,
+            });
+        }
+      }
       if (event === 'lap') {
         playSound('celebrate');
         const best = race.current.best!;
@@ -543,21 +796,33 @@ export default function VisitorBoat({
         cargoText.current.textContent = `Cargo knocked ${floats.current.reduce((n, f) => n + Number(!f.home && f.hit), 0)}/${cargo}`;
       invalidate();
     }
+    stepSpray(spray, SEA_LEVEL - 0.3, dt);
+    drawSpray();
+    const up = r.active ? air.current.height : 0;
+    atmosphere.boat.value.x = b.x;
+    atmosphere.boat.value.y = b.z;
+    atmosphere.boat.value.z = r.active ? 1 : 0;
+    atmosphere.bow.value.x = Math.sin(b.yaw);
+    atmosphere.bow.value.y = Math.cos(b.yaw);
+    atmosphere.bow.value.z = up;
     const effort = b.speed / TOP_SPEED;
     const bob = reduced ? 0 : Math.sin(time.current * 1.8) * 0.035;
     const roll = reduced
       ? 0
       : b.rudder * effort * 0.24 + Math.sin(time.current * 1.3) * 0.02;
-    const trim = reduced ? 0 : -Math.max(0, effort) * 0.1;
+    const trim = reduced
+      ? 0
+      : -Math.max(0, effort) * 0.1 -
+        (up > 0 ? Math.max(-0.5, Math.min(0.5, air.current.rise * 0.085)) : 0);
     if (hull.current) {
-      hull.current.position.set(b.x, SEA_LEVEL - 0.28 + bob, b.z);
+      hull.current.position.set(b.x, SEA_LEVEL - 0.28 + bob + up, b.z);
       hull.current.rotation.set(trim, b.yaw, roll, 'YXZ');
     }
     if (r.active) {
       // Standing on the deck behind the console.
       r.pose.x = b.x - Math.sin(b.yaw) * 0.42;
       r.pose.z = b.z - Math.cos(b.yaw) * 0.42;
-      r.pose.y = SEA_LEVEL - 0.28 + bob + 0.1;
+      r.pose.y = SEA_LEVEL - 0.28 + bob + up + 0.1;
       r.pose.yaw = b.yaw;
     }
 
@@ -578,11 +843,13 @@ export default function VisitorBoat({
       };
       if (
         Math.abs(b.speed) > 0.8 &&
+        up < 0.1 &&
         (!last || Math.hypot(last.x - stern.x, last.z - stern.z) > 0.55)
       ) {
         trail.unshift(fresh);
         if (trail.length > TRAIL) trail.pop();
-      } else if (trail.length && Math.abs(b.speed) > 0.8) trail[0] = fresh;
+      } else if (trail.length && Math.abs(b.speed) > 0.8 && up < 0.1)
+        trail[0] = fresh;
     }
     const position = wake.geometry.attributes.position as THREE.BufferAttribute;
     const age = wake.geometry.attributes.age as THREE.BufferAttribute;
@@ -620,7 +887,7 @@ export default function VisitorBoat({
     }
     if (pointer.current) {
       pointer.current.visible = r.active;
-      pointer.current.position.set(b.x, SEA_LEVEL + 2.15, b.z);
+      pointer.current.position.set(b.x, SEA_LEVEL + 2.15 + up, b.z);
       pointer.current.rotation.y = Math.atan2(goal.x - b.x, goal.z - b.z);
     }
 
@@ -634,7 +901,7 @@ export default function VisitorBoat({
       swing * (view.settled && !reduced ? 1 - Math.exp(-3.2 * dt) : 1);
     view.settled = true;
     const portrait = camera.aspect < 1 ? 1.35 : 1;
-    const back = 9.5 * portrait;
+    const back = (9 + Math.max(0, effort) * 0.9) * portrait;
     let x = b.x - Math.sin(view.yaw) * back;
     let z = b.z - Math.cos(view.yaw) * back;
     // Beside the sea wall, slide the camera out along it rather than through it.
@@ -644,14 +911,26 @@ export default function VisitorBoat({
       x = CITY_CENTER.x + (x - CITY_CENTER.x) * out;
       z = CITY_CENTER.z + (z - CITY_CENTER.z) * out;
     }
-    camera.position.set(x, SEA_LEVEL + GROUP_Y + 5.4 * portrait, z);
+    camera.position.set(x, SEA_LEVEL + GROUP_Y + 4.5 * portrait + up * 0.55, z);
+    // Squared, so a nudge barely registers and a crash really does.
+    shake.current = Math.max(0, shake.current - dt * 2.1);
+    if (!reduced && shake.current > 0) {
+      const s = shake.current ** 2 * 0.55;
+      const t = time.current;
+      camera.position.x += Math.sin(t * 61) * s;
+      camera.position.y += Math.sin(t * 73 + 1) * s;
+      camera.position.z += Math.sin(t * 67 + 2) * s;
+    }
     pose.look.set(
       b.x + Math.sin(view.yaw) * 3.2,
-      SEA_LEVEL + GROUP_Y + 1.1,
+      SEA_LEVEL + GROUP_Y + 1.7 + up * 0.5,
       b.z + Math.cos(view.yaw) * 3.2,
     );
     camera.lookAt(pose.look);
-    const fov = reduced ? 42 : 42 + Math.max(0, effort) * 9;
+    // Lean into the turn with the boat.
+    if (!reduced) camera.rotateZ(b.rudder * effort * -0.035);
+    const wide = reduced ? 42 : 42 + Math.max(0, effort) * 11;
+    const fov = camera.fov + (wide - camera.fov) * (1 - Math.exp(-6 * dt));
     if (Math.abs(fov - camera.fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -734,6 +1013,38 @@ export default function VisitorBoat({
         raycast={noRaycast}
         dispose={null}
       />
+      <instancedMesh
+        ref={drops}
+        args={[geometry.drop, undefined, POOL]}
+        frustumCulled={false}
+        raycast={noRaycast}
+        dispose={null}
+      >
+        <meshStandardMaterial
+          roughness={0.6}
+          emissive="#ffffff"
+          emissiveIntensity={night ? 0.03 : 0.1}
+        />
+      </instancedMesh>
+      {RAMPS.map((ramp) => (
+        <mesh
+          key={ramp.yaw}
+          geometry={geometry.ramp}
+          position={[ramp.x, SEA_LEVEL - 0.3, ramp.z]}
+          rotation={[0, ramp.yaw, 0]}
+          raycast={noRaycast}
+          dispose={null}
+        >
+          <meshStandardMaterial vertexColors roughness={0.75} />
+        </mesh>
+      ))}
+      <SeaScenery
+        active={active}
+        boat={boat}
+        spray={spray}
+        reduced={reduced}
+        onSplash={(level) => sea.current?.hit('landing', level)}
+      />
       <group ref={beacon} visible={false}>
         <mesh rotation={[Math.PI, 0, 0]} raycast={noRaycast}>
           <coneGeometry args={[0.55, 1.1, 4]} />
@@ -764,11 +1075,25 @@ export default function VisitorBoat({
           <div className="sail-hud">
             <span ref={gateText}>Reach the first gate</span>
             <span ref={cargoText}>Cargo knocked 0/{cargo}</span>
+            <span className="sail-fuel" aria-hidden="true">
+              <span ref={fuel} />
+            </span>
           </div>
           <p className="sail-hint">
-            Steer with WASD or the arrow keys · Follow the gold arrow · Esc to
-            dock
+            WASD to steer · Shift to boost · H for the horn · Esc to dock
           </p>
+          <button
+            type="button"
+            className="sail-boost"
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              keys.current.add('shift');
+            }}
+            onPointerUp={() => keys.current.delete('shift')}
+            onPointerCancel={() => keys.current.delete('shift')}
+          >
+            Boost
+          </button>
           <button
             type="button"
             className="sail-dock"
