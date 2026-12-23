@@ -1,7 +1,7 @@
 'use client';
-import { playSound } from '../audio/sound';
-import { useEffect, useRef, useState } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { HarborFleet } from './HarborFleet';
+import { useEffect, useRef } from 'react';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { District } from './districts';
 import {
@@ -222,70 +222,6 @@ function CanalHouse({
     </group>
   );
 }
-function Boat({ paused, reduced }: { paused: boolean; reduced: boolean }) {
-  const [sailing, setSailing] = useState(false),
-    boat = useRef<THREE.Group>(null),
-    phase = useRef(0);
-  const invalidate = useThree((s) => s.invalidate);
-  useFrame((_, dt) => {
-    if (!paused && sailing && !reduced && boat.current) {
-      phase.current += Math.min(dt, 0.05) * 0.14;
-      boat.current.position.set(
-        Math.sin(phase.current) * 22,
-        -4.72,
-        Math.cos(phase.current) * 22,
-      );
-      boat.current.rotation.y = phase.current + Math.PI / 2;
-      invalidate();
-    }
-  });
-  return (
-    <>
-      <group
-        ref={boat}
-        position={[0, -4.72, 22]}
-        onClick={(event) => {
-          if (event.delta > 5 || paused) return;
-          event.stopPropagation();
-          playSound('boat');
-          setSailing((v) => !v);
-          invalidate();
-        }}
-      >
-        <mesh scale={[0.7, 0.35, 1.5]} rotation={[0, Math.PI / 6, 0]}>
-          <cylinderGeometry args={[1, 0.7, 1, 6]} />
-          <meshStandardMaterial color="#ac7357" />
-        </mesh>
-        <HarborBlock
-          at={[0, 0.7, 0]}
-          size={[0.07, 1.8, 0.07]}
-          color="#8c654b"
-        />
-        <mesh position={[0.42, 0.95, 0]}>
-          <planeGeometry args={[0.75, 1.25]} />
-          <meshStandardMaterial color="#f6dc8c" side={THREE.DoubleSide} />
-        </mesh>
-        <HarborBlock
-          at={[0, 0.18, 0]}
-          size={[1.02, 0.08, 1.8]}
-          color="#e4bf86"
-        />
-      </group>
-      <GroundLabel
-        title={sailing ? 'Harbor boat · moor' : 'Harbor boat · sail'}
-        position={[0, harborHeight({ x: 0, z: 7.5 }) + 0.025, 7.5]}
-        width={2.3}
-        onClick={() => {
-          if (!paused) {
-            playSound('boat');
-            setSailing((v) => !v);
-            invalidate();
-          }
-        }}
-      />
-    </>
-  );
-}
 export function ExhibitBack({ id }: { id: District['id'] }) {
   if (id === 'robotics')
     return (
@@ -460,7 +396,7 @@ export function Harbor({
         width={3.3}
         dark={night}
       />
-      <Boat paused={paused} reduced={reduced} />
+      <HarborFleet paused={paused} reduced={reduced} night={night} />
 
     </group>
   );

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import RoomNavigation from '@/components/world/RoomNavigation';
 export const metadata: Metadata = {
   title: 'SAM.EXE — A small world of big curiosities',
   description:
@@ -18,7 +19,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <RoomNavigation />
+      </body>
     </html>
   );
 }

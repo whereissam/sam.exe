@@ -3,16 +3,16 @@ import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Html } from '@react-three/drei';
 import { GroundLabel } from './GroundLabel';
-import { surpriseRoom, type LinkedRoom } from './room-links';
+import { type LinkedRoom } from './room-links';
 
 type Vec = [number, number, number];
 function B({ at, size, color }: { at: Vec; size: Vec; color: string }) {
   return <mesh position={at} castShadow receiveShadow><boxGeometry args={size} /><meshStandardMaterial color={color} roughness={0.8} /></mesh>;
 }
-export function Passage({ href, label, children, current }: { href?: string; label: string; children: ReactNode; current?: LinkedRoom }) {
+export function Passage({ href, label, children }: { href: string; label: string; children: ReactNode }) {
   const router = useRouter();
   const [hovered, setHovered] = useState(false);
-  const enter = () => router.push(current ? surpriseRoom(current).href : href!);
+  const enter = () => router.push(href);
   return <group onClick={event => { if (event.delta > 5) return; event.stopPropagation(); enter(); }} onPointerOver={event => { event.stopPropagation(); setHovered(true); }} onPointerOut={() => setHovered(false)}>
     {children}
     {hovered && <GroundLabel title={label} position={[0, 0.025, 0.9]} width={2.2} onClick={enter} />}
@@ -33,7 +33,7 @@ export function StudioDoor({ lab = false, island = false }: { lab?: boolean; isl
   </Passage>;
 }
 export function Luggage({ current }: { current: LinkedRoom }) {
-  return <Passage current={current} label="An unplanned journey · discover another room">
+  return <Passage href={current === 'elsewhere' ? '/room' : '/elsewhere'} label={current === 'elsewhere' ? 'Homebound · return to Sam’s room' : 'Packed and ready · Elsewhere Station'}>
     <B at={[0, 0.38, 0]} size={[0.86, 0.72, 0.45]} color="#ab734d" />
     {[-0.28, 0.28].map(x => <B key={x} at={[x, 0.39, 0.236]} size={[0.08, 0.73, 0.025]} color="#dbbe88" />)}
     <B at={[0, 0.77, 0]} size={[0.34, 0.08, 0.12]} color="#4d4938" />
@@ -71,6 +71,5 @@ export function AtlasDestinations() {
       <B at={[0, 1.05, 0.68]} size={[0.32, 0.2, 0.07]} color="#ded8bd" />
       <B at={[0, 1.05, 0.73]} size={[0.22, 0.055, 0.015]} color="#3d5550" />
     </Passage></group>
-    <group position={[-4, 0.06, 4.6]} scale={0.6}><Luggage current="atlas" /></group>
   </>;
 }

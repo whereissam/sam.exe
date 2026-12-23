@@ -145,8 +145,8 @@ export function CityQuarter({
           : ['#a87965', '#bca18a'];
   return (
     <group>
-      <Box at={[0, -0.24, -4.7]} size={[12, 0.42, 5.3]} color="#b6a58a" />
-      <Box at={[0, -0.015, -4.7]} size={[11.9, 0.04, 5.2]} color="#d6ccb1" />
+      <Box at={[0, -0.24, -4.95]} size={[12, 0.42, 5.8]} color="#b6a58a" />
+      <Box at={[0, -0.015, -4.95]} size={[11.9, 0.04, 5.7]} color="#d6ccb1" />
       {[-4, 4].map((x, i) => (
         <Building
           key={x}

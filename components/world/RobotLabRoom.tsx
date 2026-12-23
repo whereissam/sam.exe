@@ -1,5 +1,6 @@
 'use client';
 /* oxlint-disable react/react-compiler -- Frame callbacks animate Three.js refs. */
+import { RoomPortal, NetworkTerminal } from '@/components/world/RoomPortal';
 import { lazy, Suspense, useRef } from 'react';
 const PhysicsFight = lazy(() => import('../robot-lab/PhysicsFight'));
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -480,6 +481,9 @@ export default function RobotLabRoom(props: Props) {
       <group position={[5.4, 2.9, -5.8]}>
         <TravelPhotos />
       </group>
+      <RoomPortal to="ai" action="Back to the robot’s brain" at={[6.25, 0, 3.7]} rotation={[0, -.35, 0]} scale={1.15}>
+        <NetworkTerminal label="TRAINING / AI" />
+      </RoomPortal>
       <group position={[6.7, 0, -3.6]} rotation={[0, -0.2, 0]}>
         <Luggage current="robot-lab" />
       </group>

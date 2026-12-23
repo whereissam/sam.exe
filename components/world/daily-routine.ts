@@ -20,6 +20,8 @@ export const LIGHTING_KEY = 'sam-exe-lighting';
 /** A remembered lighting choice, or null to follow the visitor's local hour. */
 export const readLighting = (raw: string | null): Lighting | null =>
   raw === 'night' || raw === 'day' ? raw : null;
+/** Lighting switches at dusk; sleep routines keep their later bedtime. */
+export const isNightLightingHour = (hour: number) => hour < 7 || hour >= 19;
 export const isNightHour = (hour: number) => hour < 7 || hour >= 22;
 /** The routine follows the visitor's clock alone. The lighting toggle used to
  *  force a nap, which meant choosing a night sky at noon left the pair asleep

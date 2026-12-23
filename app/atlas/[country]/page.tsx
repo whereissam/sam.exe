@@ -39,7 +39,7 @@ export default async function CountryPage({ params }: Params) {
   return (
     <main className="atlas-page">
       <nav className="atlas-page-nav">
-        <Link href="/">← The island</Link>
+        <Link href="/atlas">← All countries</Link>
         <span>
           {countries.length} countries · {country.photos.length} here
         </span>

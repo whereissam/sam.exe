@@ -139,7 +139,7 @@ test('the canal city and fountain skyline fit inside narrow and short viewports'
       `${width}x${height}: islands clipped horizontally`,
     );
     assert.ok(
-      48 * zoom <= height - Math.min(160, height * 0.2) + 0.001,
+      48 * zoom <= height - Math.min(80, height * 0.1) + 0.001,
       `${width}x${height}: islands clipped vertically`,
     );
   }

@@ -14,6 +14,7 @@ export const CITY_STAIRS = [
   ...[-1, 1].map(side => ({ angle: side * Math.PI * 0.43, outer: 9, inner: 7, yStart: 3.5, yEnd: 7, width: 2.6 })),
 ];
 export const CITY_FOUNTAIN = { x: 0, z: -18, y: 7, radius: 2.2 };
+export const CITY_WATER_ANGLES = [0.22, 0.22 + Math.PI * 2 / 3, 4.55] as const;
 export const CITY_HOMES = [
   ...Array.from({ length: 16 }, (_, i) => {
     const angle = 1.45 + i * (Math.PI * 2 - 2.9) / 15;
@@ -23,10 +24,19 @@ export const CITY_HOMES = [
     const angle = 1.6 + i * (Math.PI * 2 - 3.2) / 8;
     return { ...cityPoint(12, angle), y: 3.5, variant: i + 2, angle: angle + Math.PI };
   }),
-];
-export const CITY_TREES = [
-  ...[-1, 1].flatMap(side => [0.22, 0.7, 1.23].map(a => ({ ...cityPoint(25.5, side * a), y: 0 }))),
-];
+].filter(home => {
+  // Reserve three water corridors through the residential rings.
+  const dx=home.x-CITY_CENTER.x, dz=home.z-CITY_CENTER.z;
+  return CITY_WATER_ANGLES.every(angle => {
+    const along=dx*Math.sin(angle)+dz*Math.cos(angle);
+    const across=Math.abs(dx*Math.cos(angle)-dz*Math.sin(angle));
+    return along<1.9 || along>27.1 || across>2.7;
+  });
+});
+// Keep the front crowns clear of the spillway at angle 0.22.
+export const CITY_TREES = [-1, 1].flatMap(side =>
+  [0.36, 0.7, 1.23].map(a => ({ ...cityPoint(25.5, side * a), y: 0 })),
+);
 export const CITY_CANALS = [
   { inner: 14, outer: 16, y: -0.15 },
   { inner: 7, outer: 9, y: 3.35 },
@@ -53,3 +63,13 @@ export const CITY_PORTS = districts.map(district => ({
   z: district.position[2],
   approach: { x: district.position[0], z: district.position[2] + (district.id === 'robotics' ? 2.7 : 2.2) },
 }));
+
+/** Rendered water channels, crossings and collision use the same dimensions. */
+export const CITY_WATERCOURSES = [
+  { start:1.9,end:7.08,top:6.9,bottom:6.86,width:.65,floor:7,landing:3.35,bridges:[.87] },
+  { start:8.8,end:14.08,top:3.35,bottom:3.32,width:.8,floor:3.5,landing:-.15,bridges:[.12,.88] },
+  { start:15.8,end:27.08,top:-.15,bottom:-.18,width:1,floor:0,landing:-5.04,bridges:[.3,.7] },
+] as const;
+export const BRIDGE_HALF_DEPTH = .6;
+export const BRIDGE_RAMP = .9;
+export const SUMMIT_LANDING = { x:3.5,z:-18,radius:.83,arc:Math.PI*1.5 };

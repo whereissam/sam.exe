@@ -1,4 +1,8 @@
 'use client';
+import SummitLift from './SummitLift';
+import SummitView from './SummitView';
+import DayNightSky from './DayNightSky';
+import { createSummitRide, type SummitRide } from './summit-lift';
 import { BEACON_SPOT, PASSPORT_POST, harborHeight } from './island-layout';
 import { GroundLabel } from './GroundLabel';
 import { safeCityCamera } from './city-camera';
@@ -109,17 +113,12 @@ function Installation({
   const reduced = useContext(ReducedMotion);
   const [hovered, setHovered] = useState(false);
   const [nearby, setNearby] = useState(false);
-  const [closeUp, setCloseUp] = useState(false);
-  useFrame(({ camera, size }) => {
+  useFrame(() => {
     const p = playerPosition.current;
     const next = Math.abs(harborHeight(p) - position[1]) < 1 && Math.hypot(p.x - position[0], p.z - position[2]) < (nearby ? 5.2 : 4.4);
     if (next !== nearby) setNearby(next);
-    // Readable close-ups reveal every floor sign, regardless of player distance.
-    const zoomRatio = camera.zoom / fittedZoom(size.width, size.height);
-    const nextCloseUp = zoomRatio >= (closeUp ? 1.7 : 2);
-    if (nextCloseUp !== closeUp) setCloseUp(nextCloseUp);
   });
-  const showGroundLabel = nearby || closeUp;
+  const showGroundLabel = hovered || nearby;
   const active = hovered || nearby;
   const markerZ = id === 'robotics' ? 3.15 : 2.65;
   useEffect(() => {
@@ -304,7 +303,7 @@ function Installation({
       {showGroundLabel && <GroundLabel title={district.title} width={3.4}
         position={[0, .21, id === 'robotics' ? 2 : 1.5]}
         dark={night} onClick={() => onSelect(district)} />}
-      {!showGroundLabel && <Html center distanceFactor={0.05} position={[0, .2, markerZ]} zIndexRange={[24, 20]} className={`district-marker-anchor district-marker-${id}`}>
+      <Html pointerEvents="none" center distanceFactor={0.05} position={[0, .2, markerZ]} zIndexRange={[24, 20]} className={`district-marker-anchor district-marker-${id}`}>
         <button
           type="button"
           className={`district-marker${active ? ' is-active' : ''}`}
@@ -318,13 +317,15 @@ function Installation({
         >
           <span className="district-marker-index">{district.number}</span>
         </button>
-      </Html>}
+      </Html>
     </group>
   );
 }
 type ZoomCommand = { direction: number; sequence: number };
 
 function CameraControls({
+  firstPerson,
+  summitRide,
   walkSequence,
   reset,
   paused,
@@ -334,6 +335,8 @@ function CameraControls({
   playerPosition,
   autonomous,
 }: {
+  firstPerson: boolean;
+  summitRide: React.RefObject<SummitRide>;
   walkSequence: number;
   reset: number;
   paused: boolean;
@@ -345,8 +348,9 @@ function CameraControls({
 }) {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { get, invalidate, size, gl } = useThree();
+  const orbitCamera=useRef(get().camera);
   const keepCameraOutsideCity = useCallback(() => {
-    if (!controls.current) return;
+    if (!controls.current || summitRide.current.firstPerson) return;
     const camera = get().camera;
     const pose = safeCityCamera(camera.position, controls.current.target);
     camera.position.set(pose.x, pose.y, pose.z);
@@ -355,7 +359,7 @@ function CameraControls({
       camera.updateProjectionMatrix();
     }
     camera.updateMatrixWorld();
-  }, [get]);
+  }, [get,summitRide]);
   const following = useRef(false);
   const interacting = useRef(false);
   const lastPosition = useRef<Point>({ ...SPAWN });
@@ -363,15 +367,17 @@ function CameraControls({
   const followStep = useRef(new THREE.Vector3());
   const zoomFocus = useRef<'player' | 'overview' | null>(null);
   useFrame((_, dt) => {
+    if(summitRide.current.firstPerson)return;
     const p = playerPosition.current;
     const moved = Math.hypot(p.x - lastPosition.current.x, p.z - lastPosition.current.z) > 0.001;
     lastPosition.current = { ...p };
     if (moved && !autonomous.current) following.current = true;
     if (!controls.current || interacting.current || paused || benchmarking) return;
-    if (!zoomFocus.current && (!following.current || autonomous.current)) return;
+    if (!summitRide.current.active && !zoomFocus.current && (!following.current || autonomous.current)) return;
     // Zoom toward the traveller, including when they are standing still.
     // Nearby exhibits must not steal the focus or change the user's zoom level.
-    if (zoomFocus.current === 'overview') followGoal.current.set(0, 2, -16);
+    if (summitRide.current.active) { const p=summitRide.current.pose;followGoal.current.set(p.x,p.y+.7,p.z);following.current=true; }
+    else if (zoomFocus.current === 'overview') followGoal.current.set(0, 2, -16);
     else followGoal.current.set(p.x, harborHeight(p) + .7, p.z);
     followStep.current.copy(followGoal.current).sub(controls.current.target).multiplyScalar(reduced ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 6));
     if (followStep.current.lengthSq() < 0.000001) {
@@ -389,6 +395,7 @@ function CameraControls({
   const targetZoom = useRef(0);
   const zoomAt = useCallback(
     (next: number) => {
+      if(summitRide.current.firstPerson)return;
       level.current = clampLevel(next);
       zoomFocus.current = level.current > FITTED_LEVEL ? 'player' : 'overview';
       following.current = false;
@@ -401,11 +408,11 @@ function CameraControls({
       }
       invalidate();
     },
-    [get, invalidate, reduced],
+    [get, invalidate, reduced, summitRide],
   );
   /** After a level change the camera eases to it; nothing else drives zoom. */
   useFrame(() => {
-    if (!targetZoom.current) return;
+    if (!targetZoom.current || summitRide.current.firstPerson) return;
     const camera = get().camera;
     const gap = targetZoom.current - camera.zoom;
     if (Math.abs(gap) < 0.05) {
@@ -422,14 +429,12 @@ function CameraControls({
     invalidate();
   });
   useEffect(() => {
-    const camera = get().camera;
+    const camera = orbitCamera.current;
     following.current = false;
     zoomFocus.current = null;
     lastPosition.current = { ...playerPosition.current };
     camera.position.set(...ISLAND_ENTRY_CAMERA);
-    // The chrome above and below the island is a fixed ~160px on a tall
-    // screen, but it folds up on a short one — reserving the full 160 there
-    // leaves the island a pinhole and its labels pile on top of each other.
+    // Leave only a quiet edge for the wordmark and compact controls.
     fitted.current = fittedZoom(size.width, size.height);
     camera.zoom = zoomForLevel(fitted.current, ISLAND_ENTRY_ZOOM_LEVEL);
     level.current = ISLAND_ENTRY_ZOOM_LEVEL;
@@ -499,6 +504,7 @@ function CameraControls({
   return (
     <OrbitControls
       ref={controls}
+      camera={orbitCamera.current}
       makeDefault
       onChange={keepCameraOutsideCity}
       onStart={() => { interacting.current = true; following.current = false; zoomFocus.current = null; }}
@@ -511,7 +517,7 @@ function CameraControls({
       minPolarAngle={0.15}
       maxPolarAngle={Math.PI / 2 - 0.05}
       touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.PAN }}
-      enabled={!paused}
+      enabled={!paused && !firstPerson}
       enableDamping={false}
       autoRotate={!paused && benchmarking}
       autoRotateSpeed={0.12}
@@ -682,6 +688,13 @@ export default function World({
   const playerPosition = useRef<Point>({ ...SPAWN });
   const autonomous = useRef(false);
   const manualMovement = useRef(false);
+  const summitRide=useRef<SummitRide>(createSummitRide());
+  const [liftStatus,setLiftStatus]=useState({reset,active:false});
+  const riding=liftStatus.reset===reset && liftStatus.active;
+  const [viewStatus,setViewStatus]=useState({reset,enabled:false});
+  const firstPerson=riding && viewStatus.reset===reset && viewStatus.enabled;
+  const setSummitView=useCallback((enabled:boolean)=>{summitRide.current.firstPerson=enabled;setViewStatus({reset,enabled});},[reset]);
+  useEffect(()=>{summitRide.current=createSummitRide();},[reset]);
   useEffect(() => {
     setTarget(null);
   }, [reset, paused]);
@@ -692,7 +705,7 @@ export default function World({
       frameloop={
         paused
           ? 'never'
-          : (lowPower || reduced) && !moving && !target
+          : (lowPower || reduced) && !moving && !target && !riding
             ? 'demand'
             : 'always'
       }
@@ -711,12 +724,13 @@ export default function World({
     >
       <color attach="background" args={[night ? oceanHorizon.night : oceanHorizon.day]} />
       {perf && <RenderProbe sampling={benchmarking && !paused} />}
-      <ambientLight intensity={night ? 0.65 : 1.2} />
-      <hemisphereLight args={['#e7f5ff', '#78969e', 1.35]} />
+      <DayNightSky night={night}/>
+      <ambientLight intensity={night ? 0.28 : 1.2} />
+      <hemisphereLight args={[night?'#829fc9':'#e7f5ff',night?'#233c52':'#78969e',night?.5:1.35]} />
       <directionalLight
         position={[-6, 12, 6]}
-        color="#fff0d7"
-        intensity={night ? 1 : 2}
+        color={night?"#b7cff5":"#fff0d7"}
+        intensity={night ? .65 : 2}
         castShadow={!lowPower}
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-25}
@@ -734,7 +748,7 @@ export default function World({
               paused={paused}
               reduced={reduced || lowPower}
               onWalk={(point) => {
-                if (walkable(point)) {
+                if (!riding && walkable(point)) {
                   setTarget(point);
                   setWalkSequence(value => value + 1);
                 }
@@ -750,13 +764,15 @@ export default function World({
                 key={d.id}
                 district={d}
                 playerPosition={playerPosition}
-                onSelect={onSelect}
+                onSelect={d=>{if(!riding)onSelect(d);}}
                 night={night}
               />
             ))}
+            <SummitLift key={reset} onView={setSummitView} ride={summitRide} player={playerPosition} autonomous={autonomous} character={character} paused={paused} onActive={active=>{setLiftStatus({reset,active});setTarget(null);keys.current.clear();if(active)onNear(null);}}/>
             <Companions
+              summitRide={summitRide}
               manualMovement={manualMovement}
-              roaming={roaming && !benchmarking}
+              roaming={roaming && !benchmarking && !riding}
               autonomous={autonomous}
               character={character}
               action={action}
@@ -769,7 +785,7 @@ export default function World({
               onArrive={() => setTarget(null)}
               positionRef={playerPosition}
               reduced={reduced}
-              onSwitch={onSwitch}
+              onSwitch={c=>{if(!riding)onSwitch(c);}}
               onAction={onAction}
               touch={touch}
             />
@@ -784,7 +800,7 @@ export default function World({
               manualMovement={manualMovement}
               paused={paused}
               night={night}
-              onEnterRoom={onEnterRoom}
+              onEnterRoom={()=>{if(!riding)onEnterRoom();}}
             />
             <CollectibleSparks
               allowProximity={manualMovement}
@@ -822,7 +838,10 @@ export default function World({
           </group>
         </ReducedMotion.Provider>
       </Suspense>
+      {firstPerson&&<SummitView ride={summitRide} paused={paused} onExit={()=>setSummitView(false)} onReturn={()=>{setSummitView(false);summitRide.current.returning=true;}}/>}
       <CameraControls
+        firstPerson={firstPerson}
+        summitRide={summitRide}
         walkSequence={walkSequence}
         reset={reset}
         paused={paused}

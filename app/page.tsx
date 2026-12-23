@@ -23,12 +23,15 @@ import {
   ArrowRight,
   Plus,
   Minus,
-  Maximize2,
-  Minimize2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import Link from 'next/link';
+import './island.css';
 import { preload } from 'react-dom';
-import { WorldLoader, type WorldLoadProgress } from '@/components/world/WorldLoader';
+import {
+  WorldLoader,
+  type WorldLoadProgress,
+} from '@/components/world/WorldLoader';
 import characterAssets from '@/components/world/character-manifest.json';
 import { useRouter } from 'next/navigation';
 import { SoundToggle } from '@/components/audio/SoundToggle';
@@ -37,7 +40,7 @@ import { districts, type District } from '@/components/world/districts';
 import { Passport, usePassport } from '@/components/stories/Passport';
 import { isBackdropClick } from '@/components/ui/backdrop-click';
 import {
-  isNightHour,
+  isNightLightingHour,
   routineAtHour,
   routineLabels,
   readLighting,
@@ -53,7 +56,9 @@ const Travel = lazy(() =>
   import('@/components/stories/Stories').then((m) => ({ default: m.Travel })),
 );
 const World = lazy(() => import('@/components/world/World'));
-const RobotTeleoperation = lazy(() => import('@/components/stories/RobotTeleoperation'));
+const RobotTeleoperation = lazy(
+  () => import('@/components/stories/RobotTeleoperation'),
+);
 const Projects = lazy(() => import('@/components/stories/Projects'));
 class SceneBoundary extends Component<
   { children: ReactNode },
@@ -69,9 +74,9 @@ class SceneBoundary extends Component<
   render() {
     return this.state.failed ? (
       <div className="scene-fallback">
-        Your browser couldn't start the 3D world.
+        Your browser couldn’t start the 3D world.
         <br />
-        You can still explore every district below.
+        Open Island controls to explore every place.
       </div>
     ) : (
       this.props.children
@@ -90,7 +95,8 @@ export default function Home() {
     character,
     setCharacter,
   } = passport;
-  const [inspecting, setInspecting] = useState(false);
+  const [showMovement, setShowMovement] = useState(false);
+  const islandMenu = useRef<HTMLDetailsElement>(null);
   const [zoomCommand, setZoomCommand] = useState({ direction: 0, sequence: 0 });
   function zoom(direction: number) {
     setZoomCommand((value) => ({ direction, sequence: value.sequence + 1 }));
@@ -128,17 +134,20 @@ export default function Home() {
   useEffect(() => {
     if (!ready) return;
     // Start the two critical downloads while the lazy 3D engine is still loading.
-    for (const href of Object.values(characterAssets)) preload(href, { as: 'fetch', crossOrigin: 'anonymous' });
+    for (const href of Object.values(characterAssets))
+      preload(href, { as: 'fetch', crossOrigin: 'anonymous' });
   }, [ready]);
   const onSceneReady = useCallback(() => setSceneLoaded(true), []);
   const [localTime, setLocalTime] = useState<Date | null>(null);
   // Holds the visitor's remembered choice, or null to follow their local hour.
   const lighting = useRef<Lighting | null>(null);
+  const [lightingMode,setLightingMode]=useState<Lighting|null>(null);
   const routine = routineAtHour(localTime?.getHours() ?? 12);
   useEffect(() => {
     // Restore a remembered choice first, so the clock below does not overrule it.
     try {
       lighting.current = readLighting(localStorage.getItem(LIGHTING_KEY));
+      setLightingMode(lighting.current);
     } catch {
       // Storage can be unavailable; falling back to the clock is fine.
     }
@@ -148,7 +157,7 @@ export default function Home() {
       setNight(
         lighting.current
           ? lighting.current === 'night'
-          : isNightHour(now.getHours()),
+          : isNightLightingHour(now.getHours()),
       );
     };
     tick();
@@ -176,11 +185,40 @@ export default function Home() {
   }
   function select(d: District) {
     playSound('open');
-    if (d.id === 'travel') { keys.current.clear(); setMoving(false); setVisited(v => v.includes(d.id) ? v : [...v, d.id]); router.push('/elsewhere'); return; }
-    if (d.id === 'ai') { keys.current.clear(); setMoving(false); setVisited(v => v.includes(d.id) ? v : [...v, d.id]); router.push('/ai'); return; }
-    if (d.id === 'blockchain') { keys.current.clear(); setMoving(false); setVisited(v => v.includes(d.id) ? v : [...v, d.id]); router.push('/blockchain'); return; }
-    if (d.id === 'robotics') { keys.current.clear(); setMoving(false); setVisited(v => v.includes(d.id) ? v : [...v, d.id]); router.push('/robot-lab'); return; }
-    previousFocus.current = document.activeElement as HTMLElement;
+    const menuSummary = islandMenu.current?.open
+      ? islandMenu.current.querySelector('summary')
+      : null;
+    if (islandMenu.current) islandMenu.current.open = false;
+    if (d.id === 'travel') {
+      keys.current.clear();
+      setMoving(false);
+      setVisited((v) => (v.includes(d.id) ? v : [...v, d.id]));
+      router.push('/elsewhere');
+      return;
+    }
+    if (d.id === 'ai') {
+      keys.current.clear();
+      setMoving(false);
+      setVisited((v) => (v.includes(d.id) ? v : [...v, d.id]));
+      router.push('/ai');
+      return;
+    }
+    if (d.id === 'blockchain') {
+      keys.current.clear();
+      setMoving(false);
+      setVisited((v) => (v.includes(d.id) ? v : [...v, d.id]));
+      router.push('/blockchain');
+      return;
+    }
+    if (d.id === 'robotics') {
+      keys.current.clear();
+      setMoving(false);
+      setVisited((v) => (v.includes(d.id) ? v : [...v, d.id]));
+      router.push('/robot-lab');
+      return;
+    }
+    previousFocus.current =
+      menuSummary ?? (document.activeElement as HTMLElement);
     setSelected(d);
     setVisited((v) => (v.includes(d.id) ? v : [...v, d.id]));
     keys.current.clear();
@@ -252,25 +290,15 @@ export default function Home() {
   useEffect(() => {
     function down(e: KeyboardEvent) {
       const target = e.target instanceof Element ? e.target : null;
-      if (e.defaultPrevented || target?.closest('dialog'))
-        return;
+      if (e.defaultPrevented || target?.closest('dialog')) return;
       if (e.key === 'Escape') {
         setSelected(null);
         previousFocus.current?.focus();
         return;
       }
-      if (
-        selected ||
-        passportOpen ||
-        !ready ||
-        target?.closest('dialog')
-      )
+      if (selected || passportOpen || !ready || target?.closest('dialog'))
         return;
-      if (
-        ['INPUT', 'TEXTAREA', 'BUTTON'].includes(
-          target?.tagName ?? '',
-        )
-      )
+      if (['INPUT', 'TEXTAREA', 'BUTTON'].includes(target?.tagName ?? ''))
         return;
       const key = e.key.toLowerCase();
       if (
@@ -319,7 +347,7 @@ export default function Home() {
   }, [near, selected, ready, passportOpen]);
   return (
     <main
-      className={`world-page ${night ? 'night' : ''} ${ready || !initialized ? 'has-world' : 'lite-mode'} ${selected ? 'has-detail' : ''} ${inspecting ? 'is-inspecting' : ''}`}
+      className={`world-page ${night ? 'night' : ''} ${ready || !initialized ? 'has-world' : 'lite-mode'} ${selected ? 'has-detail' : ''}`}
     >
       <header className="masthead">
         <Link href="/" className="brand">
@@ -350,21 +378,17 @@ export default function Home() {
           <span>↘</span> Pick a place. See what’s inside.
         </div>
       </section>
-      {inspecting && (
-        <p className="inspection-hint">
-          Drag to orbit · Scroll or pinch to zoom · Right-drag or two-finger
-          drag to pan
-        </p>
-      )}
       <div className="coordinates">
         PERSONAL UNIVERSE / VOL. 001<span>25° 02′ N &nbsp; 121° 33′ E</span>
       </div>
       <section
         className="scene"
-        aria-label="Interactive 3D floating island. Drag to orbit, scroll to zoom, or choose a district below."
+        aria-label="Interactive 3D floating island. Drag to orbit, scroll to zoom, tap a landmark to enter, or open Island controls for all places."
       >
         <SceneBoundary>
-          {(!initialized || ready) && <WorldLoader done={sceneLoaded} progress={loadProgress} />}
+          {(!initialized || ready) && (
+            <WorldLoader done={sceneLoaded} progress={loadProgress} />
+          )}
           {initialized && !ready && (
             <div className="lightweight-entry">
               <span className="entry-kicker">YOUR WORLD, AT YOUR PACE</span>
@@ -417,7 +441,9 @@ export default function Home() {
                     collected={collected}
                     onCollect={collectSpark}
                     onPulse={() =>
-                      setNotice('Beacon activated. A little hello to the universe.')
+                      setNotice(
+                        'Beacon activated. A little hello to the universe.',
+                      )
                     }
                     reset={reset}
                     zoomCommand={zoomCommand}
@@ -459,138 +485,184 @@ export default function Home() {
           </button>
         </div>
       )}
-      {ready && localTime && (
-        <div
-          className="routine-note"
-          title="Your local time sets their daily routine. Moving or performing an action wakes them up."
-        >
-          <span>
-            {localTime.toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}{' '}
-            LOCAL
-          </span>
-          <small>{routineLabels[routine]}</small>
-          {!reduced && (
-            <button
-              className="roaming-toggle"
-              aria-pressed={roaming}
-              onClick={() => setRoaming((value) => !value)}
-            >
-              {roaming ? 'Pause their day' : 'Let them explore'}
-            </button>
-          )}
-        </div>
-      )}
       {passportOpen && (
         <Passport passport={passport} onClose={() => setPassportOpen(false)} />
       )}
       {ready && (
-        <div className="scene-tools" aria-label="View controls">
-          <button aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1)}>
-            <Plus size={18} />
-          </button>
-          <button
-            aria-label="Zoom out"
-            title="Zoom out"
-            onClick={() => zoom(-1)}
-          >
-            <Minus size={18} />
-          </button>
-          <button
-            aria-label={
-              inspecting
-                ? 'Show navigation'
-                : 'Hide navigation for a closer look'
-            }
-            title={
-              inspecting
-                ? 'Show navigation'
-                : 'Hide navigation for a closer look'
-            }
-            aria-pressed={inspecting}
-            onClick={() => setInspecting((value) => !value)}
-          >
-            {inspecting ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-          </button>
-          <button
-            aria-label={
-              night ? 'Switch to sunset lighting' : 'Switch to night lighting'
-            }
-            title="Change lighting"
-            onClick={() => {
-              const next: Lighting = night ? 'day' : 'night';
-              lighting.current = next;
-              setNight(next === 'night');
-              try {
-                localStorage.setItem(LIGHTING_KEY, next);
-              } catch {
-                // A visitor with storage blocked keeps the choice for this visit only.
-              }
-            }}
-          >
-            {night ? <Moon size={18} /> : <Sun size={18} />}
-          </button>
-          <SoundToggle />
-          <button
-            aria-label="Reset camera and explorer"
-            title="Reset view"
-            onClick={() => {
+        <details
+          ref={islandMenu}
+          className="island-menu"
+          onToggle={(event) => {
+            if (event.currentTarget.open) {
               keys.current.clear();
               setMoving(false);
-              setNear(null);
-              setReset((v) => v + 1);
-            }}
+            }
+          }}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === 'Escape' && islandMenu.current) {
+              islandMenu.current.open = false;
+              islandMenu.current.querySelector('summary')?.focus();
+            }
+          }}
+        >
+          <summary
+            aria-label="Island controls and places"
+            title="Island controls"
           >
-            <RotateCcw size={17} />
-          </button>
-          <button
-            aria-label="Exit 3D and free graphics memory"
-            title="Exit 3D"
-            onClick={() => {
-              setReady(false);
-              setSceneLoaded(false);
-              setLoadProgress(undefined);
-              setInspecting(false);
-              setNear(null);
-              keys.current.clear();
-              setMoving(false);
-            }}
-          >
-            <X size={17} />
-          </button>
-        </div>
+            <SlidersHorizontal size={18} />
+            <span>Island controls</span>
+          </summary>
+          <div className="island-menu-content">
+            <nav className="island-places" aria-label="Explore places">
+              {districts.map((district) => (
+                <button key={district.id} onClick={() => select(district)}>
+                  {district.title}
+                  <ArrowUpRight size={13} />
+                </button>
+              ))}
+              <Link
+                href="/room"
+                onClick={() => {
+                  if (islandMenu.current) islandMenu.current.open = false;
+                }}
+              >
+                Sam’s room
+                <ArrowUpRight size={13} />
+              </Link>
+            </nav>
+            <div className="scene-tools" aria-label="View controls">
+              <button
+                aria-label="Zoom in"
+                title="Zoom in"
+                onClick={() => zoom(1)}
+              >
+                <Plus size={18} />
+              </button>
+              <button
+                aria-label="Zoom out"
+                title="Zoom out"
+                onClick={() => zoom(-1)}
+              >
+                <Minus size={18} />
+              </button>
+              <button
+                aria-label={`Lighting: ${lightingMode??'automatic'}. Switch to ${lightingMode===null?'day':lightingMode==='day'?'night':'automatic'}`}
+                title={`Lighting: ${lightingMode??'automatic (local time)'}`}
+                onClick={() => {
+                  const next:Lighting|null=lightingMode===null?'day':lightingMode==='day'?'night':null;
+                  lighting.current=next;setLightingMode(next);
+                  setNight(next ? next==='night' : isNightLightingHour(new Date().getHours()));
+                  try { if(next)localStorage.setItem(LIGHTING_KEY,next);else localStorage.removeItem(LIGHTING_KEY); } catch {}
+                }}
+              >
+                {night ? <Moon size={18} /> : <Sun size={18} />}
+                <span style={{fontSize:10}}>{lightingMode===null?'Auto':lightingMode==='day'?'Day':'Night'}</span>
+              </button>
+              <SoundToggle />
+              <button
+                aria-label="Reset camera and explorer"
+                title="Reset view"
+                onClick={() => {
+                  keys.current.clear();
+                  setMoving(false);
+                  setNear(null);
+                  setReset((v) => v + 1);
+                }}
+              >
+                <RotateCcw size={17} />
+              </button>
+              <button
+                aria-label="Exit 3D and free graphics memory"
+                title="Exit 3D"
+                onClick={() => {
+                  if (islandMenu.current) islandMenu.current.open = false;
+                  setReady(false);
+                  setSceneLoaded(false);
+                  setLoadProgress(undefined);
+                  setNear(null);
+                  keys.current.clear();
+                  setMoving(false);
+                }}
+              >
+                <X size={17} />
+              </button>
+            </div>
+            {localTime && (
+              <div
+                className="routine-note"
+                title="Your local time sets their daily routine. Moving or performing an action wakes them up."
+              >
+                <span>
+                  {localTime.toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}{' '}
+                  LOCAL
+                </span>
+                <small>{routineLabels[routine]}</small>
+                {!reduced && (
+                  <button
+                    className="roaming-toggle"
+                    aria-pressed={roaming}
+                    onClick={() => setRoaming((value) => !value)}
+                  >
+                    {roaming ? 'Pause their day' : 'Let them explore'}
+                  </button>
+                )}
+              </div>
+            )}
+            {ready && (
+              <div className="spark-progress">
+                <span>✦ {collected.length}/3 SPARKS</span>
+                <small>
+                  {collected.length === 3
+                    ? 'A little more curious.'
+                    : 'Find the three golden lights'}
+                </small>
+                {collected.length === 3 && (
+                  <button
+                    onClick={() => {
+                      setCollected([]);
+                      setNotice('A new little adventure.');
+                    }}
+                    aria-label="Reset collected sparks"
+                  >
+                    Explore again ↺
+                  </button>
+                )}
+              </div>
+            )}
+
+            <button
+              className="island-movement-toggle"
+              aria-pressed={showMovement}
+              onClick={() => setShowMovement((value) => !value)}
+            >
+              {showMovement ? 'Hide' : 'Show'} movement pad
+            </button>
+            <p className="island-help">
+              Drag to look around · Scroll or pinch to zoom
+              <br />
+              Tap the ground to walk · Tap a landmark to enter
+            </p>
+          </div>
+        </details>
       )}
       <div className="island-caption">
         <span>THE CURIOSITY ISLAND</span>
         <small>Somewhere between code & possibility</small>
       </div>
+      {ready && sceneLoaded && (
+        <p className="island-entry-hint" aria-hidden="true">
+          Drag to look around · Tap a landmark to enter
+        </p>
+      )}
       {near && !selected && (
         <button className="interact" onClick={() => select(near)}>
-          <kbd>E</kbd> {near.id === 'robotics' ? 'Enter' : 'Explore'} {near.title} <ArrowUpRight size={15} />
+          <kbd>E</kbd> {near.id === 'robotics' ? 'Enter' : 'Explore'}{' '}
+          {near.title} <ArrowUpRight size={15} />
         </button>
-      )}
-      {ready && (
-        <div className="spark-progress">
-          <span>✦ {collected.length}/3 SPARKS</span>
-          <small>
-            {collected.length === 3
-              ? 'A little more curious.'
-              : 'Find the three golden lights'}
-          </small>
-          {collected.length === 3 && (
-            <button
-              onClick={() => {
-                setCollected([]);
-                setNotice('A new little adventure.');
-              }}
-              aria-label="Reset collected sparks"
-            >
-              Explore again ↺
-            </button>
-          )}
-        </div>
       )}
       <div
         className={`world-notice ${notice ? 'is-visible' : ''}`}
@@ -599,61 +671,65 @@ export default function Home() {
       >
         {notice}
       </div>
-      <nav className="district-nav" aria-label="Explore districts">
-        <div className="nav-heading">
-          <span>CHOOSE YOUR COORDINATES</span>
-          <small>
-            {String(visited.length).padStart(2, '0')} /{' '}
-            {String(districts.length).padStart(2, '0')} EXPLORED
-          </small>
-        </div>
-        <div className="district-list">
-          {districts.map((d) => (
-            <button
-              key={d.id}
-              onClick={() => select(d)}
-              style={{ '--district': d.color } as React.CSSProperties}
-            >
-              <span className="district-number">
-                {visited.includes(d.id) ? '✓' : d.number}
+      {!ready && (
+        <>
+          <nav className="district-nav" aria-label="Explore districts">
+            <div className="nav-heading">
+              <span>CHOOSE YOUR COORDINATES</span>
+              <small>
+                {String(visited.length).padStart(2, '0')} /{' '}
+                {String(districts.length).padStart(2, '0')} EXPLORED
+              </small>
+            </div>
+            <div className="district-list">
+              {districts.map((d) => (
+                <button
+                  key={d.id}
+                  onClick={() => select(d)}
+                  style={{ '--district': d.color } as React.CSSProperties}
+                >
+                  <span className="district-number">
+                    {visited.includes(d.id) ? '✓' : d.number}
+                  </span>
+                  <div>
+                    <small>{d.tag}</small>
+                    <strong>{d.title}</strong>
+                  </div>
+                  <MoveUpRight size={19} />
+                </button>
+              ))}
+            </div>
+          </nav>
+          <footer>
+            <div className="controls">
+              <span>
+                <kbd>W</kbd>
+                <kbd>A</kbd>
+                <kbd>S</kbd>
+                <kbd>D</kbd> move
               </span>
-              <div>
-                <small>{d.tag}</small>
-                <strong>{d.title}</strong>
-              </div>
-              <MoveUpRight size={19} />
-            </button>
-          ))}
-        </div>
-      </nav>
-      <footer>
-        <div className="controls">
-          <span>
-            <kbd>W</kbd>
-            <kbd>A</kbd>
-            <kbd>S</kbd>
-            <kbd>D</kbd> move
-          </span>
-          <span>Tap ground to walk</span>
-          <span>Tap a traveller to swap or act</span>
-          <span>Tap the signpost for your passport</span>
-          <span>
-            <kbd>Q</kbd> swap · <kbd>1</kbd>
-            <kbd>2</kbd>
-            <kbd>3</kbd> actions · <kbd>P</kbd> passport
-          </span>
-          <span>Drag to orbit</span>
-          <span>Scroll / pinch to zoom</span>
-          <span>Right-drag to pan</span>
-        </div>
-        <span className="footer-note">
-          Built with curiosity. Rendered in real time.
-        </span>
-        <span className="status">
-          <i /> WORLD ONLINE
-        </span>
-      </footer>
-      {ready && (
+              <span>Tap ground to walk</span>
+              <span>Tap a traveller to swap or act</span>
+              <span>Tap the signpost for your passport</span>
+              <span>
+                <kbd>Q</kbd> swap · <kbd>1</kbd>
+                <kbd>2</kbd>
+                <kbd>3</kbd> actions · <kbd>P</kbd> passport
+              </span>
+              <span>Drag to orbit</span>
+              <span>Scroll / pinch to zoom</span>
+              <span>Right-drag to pan</span>
+            </div>
+            <span className="footer-note">
+              Built with curiosity. Rendered in real time.
+            </span>
+            <span className="status">
+              <i /> WORLD ONLINE
+            </span>
+          </footer>
+        </>
+      )}
+      {ready && showMovement && (
         <div className="touch-controls" aria-label="Movement controls">
           {[
             ['w', ArrowUp],

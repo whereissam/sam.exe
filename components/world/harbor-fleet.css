@@ -1,0 +1,76 @@
+.fleet-key {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.fleet-key:focus-visible {
+  position: static;
+  width: max-content;
+  height: auto;
+  clip-path: none;
+  pointer-events: auto;
+  padding: 8px 12px;
+  background: #f3e5c5;
+  color: #344d49;
+  border: 1px solid #bda878;
+}
+.fleet-caption {
+  display: grid;
+  gap: 6px;
+  width: 190px;
+  padding: 10px;
+  border-radius: 5px;
+  background: #f3e8d0f5;
+  color: #344d49;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+.fleet-caption > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fleet-caption strong {
+  font-weight: 500;
+  text-transform: capitalize;
+}
+.fleet-caption small {
+  font-size: 10px;
+  color: #657264;
+}
+.fleet-caption button {
+  min-height: 32px;
+  padding: 5px 8px;
+  background: transparent;
+  border: 1px solid #344d4933;
+  border-radius: 3px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.fleet-caption > div > button {
+  border: 0;
+  min-width: 32px;
+  font-size: 16px;
+}
+.fleet-caption button:hover {
+  background: #344d4910;
+}
+.fleet-caption button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.fleet-caption button:focus-visible {
+  outline: 2px solid #8b7050;
+  outline-offset: 2px;
+}
+fieldset.fleet-caption {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid #bda87855;
+}

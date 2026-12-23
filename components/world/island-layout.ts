@@ -1,3 +1,4 @@
+import { crossingHeight, CROSSING_WAYPOINTS, LIFT_ENTRY_WAYPOINTS } from './city-solids';
 import { CITY_TERRACES, CITY_STAIRS, CITY_FOUNTAIN, CITY_HOMES, CITY_CENTER, CITY_TREES, cityPoint } from './city-layout';
 import { districts } from './districts';
 type Point = { x: number; z: number };
@@ -135,6 +136,7 @@ export function landCoversSegment(a: Point, b: Point) {
   return false;
 }
 export const harborWaypoints = [
+  ...CROSSING_WAYPOINTS, ...LIFT_ENTRY_WAYPOINTS,
   ...CITY_STAIRS.flatMap(s => [-.6, 0, .6].flatMap(offset => [-.2, .25, .5, .75, 1.2].map(t => {
     const p = cityPoint(s.outer + (s.inner - s.outer) * t, s.angle);
     return { x: p.x + Math.cos(s.angle) * offset, z: p.z - Math.sin(s.angle) * offset };
@@ -144,6 +146,8 @@ export const harborWaypoints = [
   )),
 ];
 export function harborHeight(p: Point) {
+  const bridgeHeight=crossingHeight(p);
+  if(bridgeHeight !== undefined)return bridgeHeight;
   for (const s of CITY_STAIRS) {
     const c = stairCoordinates(p, s);
     if (Math.abs(c.across) <= s.width / 2 && c.along >= s.inner - .2 && c.along <= s.outer + .2) {

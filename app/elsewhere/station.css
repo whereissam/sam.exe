@@ -883,3 +883,61 @@
     min-width: 0;
   }
 }
+
+/* The station's board, kiosk and luggage rack are the primary controls. */
+.station-page .station-nav {
+  inset: 18px 18px auto auto;
+  left: auto;
+  width: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 0;
+  background: none;
+}
+.station-page .station-nav > span { display: none; }
+.station-page .station-nav .station-menu-toggle { display: block; border-radius: 24px; }
+.station-page .station-nav .station-menu-action { display: none; }
+.station-page[data-menu-open='true'] .station-nav .station-menu-action { display: block; }
+.station-page .station-inventory { display: none; }
+.station-page[data-menu-open='true'] .station-inventory { display: grid; top: 76px; left: 20px; width: 190px; }
+.station-page[data-menu-open='true'] .station-inventory > span { display: block; }
+.station-page .station-inventory small { display: none; }
+.station-page .station-playbar { display: none; }
+.station-page[data-context-action='true'] .station-playbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: min(340px, calc(100vw - 32px));
+  padding: 10px 14px;
+  bottom: 20px;
+  right: 20px;
+  border-radius: 12px;
+  background: #f1e9d7e8;
+}
+.station-page .station-playbar small,
+.station-page .station-playbar p,
+.station-page .station-destination-hint { display: none; }
+.station-page .station-playbar output { font-size: 12px; line-height: 1.5; }
+.station-page .station-playbar button { min-height: 40px; font-size: 12px; }
+.station-page[data-menu-open='true'] .station-playbar p { display: block; }
+.station-eye-hint {
+  position: fixed;
+  z-index: 12;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 36px);
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 20px;
+  background: #314b43c9;
+  color: #f1e9d7;
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+  animation: station-eye-hint 6s both;
+}
+@keyframes station-eye-hint { 0%,70% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }

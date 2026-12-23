@@ -1,6 +1,7 @@
 'use client';
 
 /* oxlint-disable react/react-compiler -- Three.js animation intentionally mutates scene refs in frame callbacks. */
+import { RoomPortal } from '@/components/world/RoomPortal';
 import { Canvas, type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Html, Line, OrbitControls } from '@react-three/drei';
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -177,14 +178,14 @@ function AICore({ selected, onGo, simulation }: ObjectProps) {
   useFrame((_, dt) => { if (core.current) core.current.rotation.y += dt * (simulation ? 0.9 : 0.22); });
   return (
     <Inspectable id="ai-core" selected={selected} onGo={onGo} labelY={2.75}>
-      <group position={[-0.85, 1.32, -4.95]} scale={0.42}>
+      <RoomPortal to="ai" action="Step inside the experiment" at={[-0.85, 1.32, -4.95]} scale={0.42} labelAt={[0, 2.5, 0]}>
         <mesh position={[0, 0.24, 0]} castShadow receiveShadow><cylinderGeometry args={[0.82, 0.98, 0.45, 6]} /><meshStandardMaterial color="#d6bb7b" /></mesh>
         <group ref={core} position={[0, 1.25, 0]} rotation={[0.3, 0.4, 0.2]}>
           <mesh castShadow><octahedronGeometry args={[0.54, 0]} /><meshStandardMaterial color={simulation ? '#b9f0d5' : gold} emissive={simulation ? '#66d4ae' : gold} emissiveIntensity={simulation ? 1.4 : 0.32} flatShading /></mesh>
           <mesh scale={1.32}><boxGeometry args={[0.78, 0.78, 0.78]} /><meshBasicMaterial color={teal} wireframe transparent opacity={simulation ? 0.72 : 0.24} /></mesh>
         </group>
         {[0, 1, 2].map((i) => <mesh key={i} position={[0, 1.25, 0]} rotation={[Math.PI / 2, i * 1.05, 0]}><torusGeometry args={[0.88 + i * 0.08, 0.018, 6, 40]} /><meshBasicMaterial color={simulation ? '#8de2c5' : cream} transparent opacity={simulation ? 0.8 : 0.35} /></mesh>)}
-      </group>
+      </RoomPortal>
     </Inspectable>
   );
 }
@@ -277,7 +278,7 @@ function TravelCorner({ selected, onGo }: ObjectProps) {
         <B at={[0, 0.19, -0.3]} size={[0.1, 0.38, 0.1]} color={ink} />
         <B at={[0, 0.06, -0.3]} size={[0.6, 0.12, 0.6]} color="#b88a58" />
         </Passage>
-        <Passage current="room" label="An unplanned journey">
+        <Passage href="/elsewhere" label="Packed and ready · leave for Elsewhere Station">
         <B at={[0.62, 0.65, 0.72]} size={[0.82, 1.28, 0.48]} color={rust} />
         <B at={[0.62, 1.34, 0.72]} size={[0.38, 0.1, 0.16]} color={ink} />
         {[-0.22, 0.22].map((x) => <B key={x} at={[0.62 + x, 0.65, 0.965]} size={[0.07, 1.22, 0.035]} color="#e4bc87" />)}
@@ -290,11 +291,11 @@ function TravelCorner({ selected, onGo }: ObjectProps) {
 function Relic({ selected, onGo, simulation }: ObjectProps) {
   return (
     <Inspectable id="relic" selected={selected} onGo={onGo} labelY={2.15}>
-      <group position={[2.55, 0.98, -3.6]} scale={0.3}>
+      <RoomPortal to="blockchain" action="Revisit the trust workshop" at={[2.55, 0.98, -3.6]} scale={0.3} labelAt={[0, 2.5, 0]}>
         <mesh position={[0, 0.44, 0]} castShadow><cylinderGeometry args={[0.62, 0.78, 0.82, 6]} /><meshStandardMaterial color="#c3a56d" /></mesh>
         <mesh position={[0, 1.18, 0]} rotation={[0, 0, Math.PI / 4]} castShadow><octahedronGeometry args={[0.43, 0]} /><meshStandardMaterial color="#8778a5" emissive="#8778a5" emissiveIntensity={simulation ? 0.45 : 0.05} /></mesh>
         <mesh position={[0, 1.18, 0]}><torusGeometry args={[0.65, 0.025, 6, 32]} /><meshBasicMaterial color={cream} transparent opacity={0.6} /></mesh>
-      </group>
+      </RoomPortal>
     </Inspectable>
   );
 }

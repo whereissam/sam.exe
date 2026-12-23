@@ -1,5 +1,6 @@
 'use client';
 import { playSound } from '../audio/sound';
+import type { SummitRide } from './summit-lift';
 import { harborHeight } from './island-layout';
 /* oxlint-disable react/react-compiler -- Frame callbacks animate isolated Three.js object clones and mutable motion refs outside React rendering. */
 import {
@@ -360,13 +361,13 @@ export default function Companions({
   target,
   onArrive,
   positionRef,
+  summitRide,
   reduced,
   character,
   action,
   routine = 'work',
   onSwitch,
   onAction,
-  touch = false,
 }: {
   roaming: boolean;
   autonomous: RefObject<boolean>;
@@ -378,6 +379,7 @@ export default function Companions({
   target: Point | null;
   onArrive: () => void;
   positionRef: RefObject<Point>;
+  summitRide: RefObject<SummitRide>;
   reduced: boolean;
   character: Character;
   action: Action | null;
@@ -501,6 +503,23 @@ export default function Companions({
   }, [inviting]);
   useFrame(({ camera }, dt) => {
     if (!sam.current || !companion.current || paused) return;
+    const ride = summitRide.current;
+    sam.current.visible=!(ride.active&&ride.firstPerson&&ride.character==='sam');
+    companion.current.visible=!(ride.active&&ride.firstPerson&&ride.character==='companion');
+    if (ride.active) {
+      const model=exploration.current;
+      tour.current.interrupt(model);
+      model.cancel();
+      autonomous.current=false;
+      conversationActive.current=false;
+      const actor=ride.character==='sam'?sam.current:companion.current;
+      actor.position.set(ride.pose.x,ride.pose.y,ride.pose.z);
+      const walker=model.walkers[ride.character];
+      walker.position.x=ride.pose.x;walker.position.z=ride.pose.z;walker.walking=false;
+      for(const motion of [m0.current,m1.current]) { motion.walking=false;motion.seated=false;motion.routine=undefined;motion.conversing=false; }
+      positionRef.current.x=ride.pose.x;positionRef.current.z=ride.pose.z;
+      return;
+    }
     const elapsed = dt;
     dt = Math.min(dt, 0.05);
     const k = keys.current;
@@ -715,7 +734,7 @@ export default function Companions({
                   ))}
                 </div>
               ) : (
-                (hovered === id || touch || tourLabel) && (
+                (hovered === id) && (
                   <span
                     className={`world-hint ${hovered === id ? 'is-near' : ''}`}
                   >
@@ -744,7 +763,7 @@ export default function Companions({
                       opacity={hovered === id ? 0.85 : 0.3}
                     />
                   </mesh>
-                  {(hovered === id || touch) && (
+                  {(hovered === id) && (
                     <Html
                       center
                       position={[0, 1.62, 0]}

@@ -1,9 +1,11 @@
 'use client';
 /* oxlint-disable react/react-compiler -- Walkers, crates and the camera are animated by mutating Three.js instances each frame, not React state. */
+import { RoomPortal, NetworkTerminal } from '@/components/world/RoomPortal';
 import {
   Suspense,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -12,9 +14,13 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import {
   BoxGeometry,
+  CanvasTexture,
+  PerspectiveCamera,
+  SRGBColorSpace,
   CylinderGeometry,
   MeshStandardMaterial,
   SphereGeometry,
+  Vector3,
   type Group,
 } from 'three';
 import {
@@ -26,7 +32,6 @@ import {
   SLOT_STEP,
   SEATS,
   onlineCount,
-  seatsUsed,
   slotX,
   walkerPosition,
   type Tx,
@@ -37,6 +42,8 @@ import {
 type Vec = [number, number, number];
 export type Poke = 'power' | 'bump' | 'open' | 'tamper';
 type Props = {
+  view?: number;
+  onExit: () => void;
   world: World;
   audit: boolean[];
   /** Height of the open block, if any. */
@@ -106,6 +113,48 @@ function Box({
     />
   );
 }
+function Sign({
+  at,
+  text,
+  width = 1.5,
+  rotation = [0, 0, 0],
+}: {
+  at: Vec;
+  text: string;
+  width?: number;
+  rotation?: Vec;
+}) {
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#ece0bb';
+      ctx.font = '500 46px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 64, 490);
+    }
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = SRGBColorSpace;
+    return map;
+  }, [text]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return (
+    <mesh position={at} rotation={rotation}>
+      <planeGeometry args={[width, width / 4]} />
+      <meshBasicMaterial
+        map={texture}
+        transparent
+        depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-1}
+      />
+    </mesh>
+  );
+}
+
 function Tag({
   at,
   children,
@@ -121,18 +170,8 @@ function Tag({
     </Html>
   );
 }
-function Beacon({ at, label }: { at: Vec; label: string }) {
-  return (
-    <Html center position={at} zIndexRange={[6, 0]} pointerEvents="none">
-      <div className="chain-beacon" aria-hidden="true">
-        <span>{label}</span>▼
-      </div>
-    </Html>
-  );
-}
 const letter = (i: number) => String.fromCharCode(65 + i);
-const plural = (n: number, word: string) =>
-  `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Pointer cursor + highlight for clickable objects. */
 function useHover() {
@@ -172,7 +211,7 @@ function speech(w: Walker, now: number): [string, string] | null {
   if (w.phase === 'check' && w.until - now < 1) return ['?', 'plain'];
   if (w.phase === 'wait' && now - w.start < 1.2 && w.bumpedAt === undefined)
     return ['✓', 'ok'];
-  if (w.phase === 'board') return ['my turn!', 'plain'];
+  if (w.phase === 'board') return ['↑', 'plain'];
   return null;
 }
 
@@ -180,13 +219,11 @@ function speech(w: Walker, now: number): [string, string] | null {
 function Figure({
   walker,
   clock,
-  hint,
   hover,
   onBump,
 }: {
   walker: Walker;
   clock: () => number;
-  hint: boolean;
   hover: Hover;
   onBump: (id: number) => void;
 }) {
@@ -196,11 +233,7 @@ function Figure({
     if (!g) return;
     const now = clock();
     const p = walkerPosition(walker, now);
-    g.position.set(
-      p.x,
-      p.moving ? Math.abs(Math.sin(now * 9)) * 0.06 : 0,
-      p.z,
-    );
+    g.position.set(p.x, p.moving ? Math.abs(Math.sin(now * 9)) * 0.06 : 0, p.z);
     if (p.moving)
       g.rotation.y = Math.atan2(
         walker.to[0] - walker.from[0],
@@ -211,8 +244,7 @@ function Figure({
   useFrame(place);
   const id = `walker-${walker.id}`;
   const waiting = walker.phase === 'wait';
-  const color =
-    walker.phase === 'reject' ? REJECT : FEE_COLORS[walker.fee - 1];
+  const color = walker.phase === 'reject' ? REJECT : FEE_COLORS[walker.fee - 1];
   const lit = hover.hovered === id;
   const says = speech(walker, clock());
   const scale = walker.big ? 1.6 : 1.2;
@@ -250,9 +282,7 @@ function Figure({
           />
         ))}
       </group>
-      {hint ? (
-        <Beacon at={[0, 1.35, 0]} label="Click to tip them" />
-      ) : says ? (
+      {says ? (
         <Bubble at={[0, 1.05 * scale, 0]} text={says[0]} tone={says[1]} />
       ) : (
         lit && (
@@ -274,7 +304,11 @@ function Burst() {
   const born = useRef<number | null>(null);
   const [bits] = useState(() =>
     Array.from({ length: 14 }, (_, i) => ({
-      v: [Math.cos(i * 2.4) * 1.4, 2.6 + (i % 4) * 0.5, Math.sin(i * 2.4) * 1.4] as Vec,
+      v: [
+        Math.cos(i * 2.4) * 1.4,
+        2.6 + (i % 4) * 0.5,
+        Math.sin(i * 2.4) * 1.4,
+      ] as Vec,
       color: FEE_COLORS[i % FEE_COLORS.length],
     })),
   );
@@ -334,14 +368,45 @@ function Seats({ txs }: { txs: Tx[] }) {
       />
     ));
 }
+function CrateLid({
+  color,
+  glow,
+  open,
+}: {
+  color: string;
+  glow: boolean;
+  open: boolean;
+}) {
+  const hinge = useRef<Group>(null);
+  useFrame(({ invalidate }, delta) => {
+    if (!hinge.current) return;
+    const target = open ? -1.25 : 0;
+    const difference = target - hinge.current.rotation.x;
+    if (Math.abs(difference) < 0.001) return;
+    hinge.current.rotation.x += difference * (1 - Math.exp(-delta * 9));
+    invalidate();
+  });
+  return (
+    <group ref={hinge} position={[0, 0.47, -0.36]}>
+      <Box
+        at={[0, 0, 0.36]}
+        size={[0.76, 0.05, 0.76]}
+        color={color}
+        glow={glow}
+      />
+    </group>
+  );
+}
 function Crate({
   txs,
   lid,
+  open = false,
   color,
   glow = false,
 }: {
   txs: Tx[];
   lid: boolean;
+  open?: boolean;
   color: string;
   glow?: boolean;
 }) {
@@ -370,14 +435,7 @@ function Crate({
         </group>
       ))}
       <Seats txs={txs} />
-      {lid && (
-        <Box
-          at={[0, 0.47, 0]}
-          size={[0.76, 0.05, 0.76]}
-          color={color}
-          glow={glow}
-        />
-      )}
+      {lid && <CrateLid color={color} glow={glow} open={open} />}
     </group>
   );
 }
@@ -429,18 +487,19 @@ function LedgerBlock({
       <Crate
         txs={txs}
         lid
+        open={selected}
         color={broken ? '#b77762' : selected ? '#d6b36b' : '#91aaa0'}
         glow={selected || lit}
       />
-      <Html
-        center
-        position={[0, 0.78, 0]}
-        zIndexRange={[4, 0]}
-        pointerEvents="none"
-      >
-        <span className={`chain-height ${broken ? 'is-bad' : ''}`}>
+      <Html center position={[0, 0.78, 0]} zIndexRange={[4, 0]}>
+        <button
+          className={`chain-height ${broken ? 'is-bad' : ''}`}
+          aria-label={`Open block ${height}`}
+          aria-pressed={selected}
+          onClick={onOpen}
+        >
           #{height}
-        </span>
+        </button>
       </Html>
     </group>
   );
@@ -448,6 +507,7 @@ function LedgerBlock({
 
 export function RoomObjects({
   world,
+  onExit,
   audit,
   selected,
   contentHash,
@@ -461,9 +521,6 @@ export function RoomObjects({
   const hover = useHover();
   const { hovered, bind } = hover;
   const quorum = onlineCount(world) >= 2;
-  const waiting = world.walkers
-    .filter((w) => w.phase === 'wait')
-    .sort((a, b) => b.fee - a.fee || a.id - b.id);
   const checking = world.walkers.some((w) => w.phase === 'check');
   const index = world.blocks.findIndex((b) => b.height === selected);
   const block = world.blocks[index];
@@ -471,28 +528,17 @@ export function RoomObjects({
   const now = clock();
   const alarm = world.alteredAt !== null;
   const fixed = world.restoredAt !== null && now - world.restoredAt < 2.5;
-  // One hint at a time, pointing at the next thing worth poking.
-  const hint = !tried.includes('power')
-    ? 'power'
-    : !tried.includes('bump') && waiting.length > 1
-      ? 'bump'
-      : !tried.includes('open') && latest && selected === null
-        ? 'open'
-        : null;
-  // The last in line is the one that benefits most from paying more.
-  const bumpTarget = waiting.at(-1)?.id;
   return (
     <group>
-      {hint === 'power' && (
-        <Beacon at={[1, 2.6, -1.65]} label="Click to unplug" />
-      )}
-      {hint === 'open' && (
-        <Beacon
-          at={[slotX(world.blocks.length - 1), 2.25, LEDGER_Z]}
-          label="Click to peek inside"
-        />
-      )}
       {latest && <Burst key={latest.height} />}
+      <RoomPortal to="ai" action="Follow the network" at={[4.45, 0, -2.35]} rotation={[0, -.28, 0]} scale={.72}>
+        <NetworkTerminal label="AGENT LINK" />
+      </RoomPortal>
+      <RoomPortal to="room" action="Find where it started" at={[-2.95, .74, -.65]} scale={.45} labelAt={[0, 1.5, 0]}>
+        <mesh position={[0, .14, 0]} castShadow><cylinderGeometry args={[.3, .38, .28, 8]} /><meshStandardMaterial color="#b79a65" /></mesh>
+        <mesh position={[0, .6, 0]} rotation={[0, 0, Math.PI / 4]} castShadow><octahedronGeometry args={[.28, 0]} /><meshStandardMaterial color="#88758d" /></mesh>
+        <mesh position={[0, .6, 0]}><torusGeometry args={[.42, .02, 6, 24]} /><meshStandardMaterial color="#e8dcc1" /></mesh>
+      </RoomPortal>
       {/* Room shell */}
       <Box at={[0, -0.2, 0]} size={[11, 0.4, 8]} color="#c3aa84" />
       <Box at={[0, 0.015, 0]} size={[10.7, 0.03, 7.7]} color="#e3d3ae" />
@@ -505,6 +551,55 @@ export function RoomObjects({
           <Box at={[x, 1.9, -3.7]} size={[0.045, 1.3, 0.03]} color="#d9c9ab" />
         </group>
       ))}
+      <group
+        position={[-5.28, 0, 2.35]}
+        rotation={[0, Math.PI / 2, 0]}
+        {...bind('exit')}
+        onClick={(e) => {
+          e.stopPropagation();
+          onExit();
+        }}
+      >
+        <Box
+          at={[0, 0.9, 0]}
+          size={[1.25, 1.8, 0.14]}
+          color="#6a7869"
+          glow={hovered === 'exit'}
+        />
+        <Box at={[-0.68, 0.95, 0.04]} size={[0.1, 1.9, 0.22]} color="#b8aa8b" />
+        <Box at={[0.68, 0.95, 0.04]} size={[0.1, 1.9, 0.22]} color="#b8aa8b" />
+        <Box at={[0, 1.9, 0.04]} size={[1.46, 0.1, 0.22]} color="#b8aa8b" />
+        <Box
+          at={[0.43, 0.85, 0.12]}
+          size={[0.08, 0.08, 0.12]}
+          color="#e6c786"
+          glow
+        />
+        <Sign at={[0, 1.42, 0.081]} text="EXIT" width={0.7} />
+      </group>
+      <Sign at={[0, 2.87, -3.79]} text="THE TRUST WORKSHOP" width={2.7} />
+      <Sign
+        at={[LEDGER_X, 0.48, LEDGER_Z + 0.506]}
+        text="THE CHAIN"
+        width={1.8}
+      />
+      {/* Inlaid floor seams and brass queue markers give the workshop physical scale. */}
+      {Array.from({ length: 10 }, (_, i) => (
+        <Box
+          key={`seam-${i}`}
+          at={[-4.5 + i, 0.034, 0]}
+          size={[0.012, 0.004, 7.65]}
+          color="#cab995"
+        />
+      ))}
+      {Array.from({ length: 7 }, (_, i) => (
+        <Box
+          key={`queue-${i}`}
+          at={[3.5 - i * 0.6, 0.05, 0.8]}
+          size={[0.24, 0.014, 0.035]}
+          color="#a68b59"
+        />
+      ))}
       {/* Entrance mat, mempool rug and the validators' checkpoint line */}
       <Box at={[-4.7, 0.035, 3.4]} size={[0.9, 0.012, 0.7]} color="#b8a07c" />
       <Box at={[1.7, 0.035, 0.8]} size={[4.6, 0.012, 1.4]} color="#d6c59c" />
@@ -515,7 +610,15 @@ export function RoomObjects({
       />
 
       {/* 01 · Wallet desk */}
-      <group position={[-3.8, 0, -0.6]}>
+      <group position={[-3.8, 0, -0.6]} {...bind('desk')}>
+        {hovered === 'desk' && (
+          <Bubble
+            at={[0, 1.9, 0]}
+            text="Every traveler is a payment"
+            tone="plain"
+          />
+        )}
+        <Sign at={[0, 1.2, -0.24]} text="PAYMENTS" width={1.1} />
         <Box at={[0, 0.65, 0]} size={[2.3, 0.16, 1.55]} color="#98734f" />
         {[-0.9, 0.9].flatMap((x) =>
           [-0.5, 0.5].map((z) => (
@@ -542,12 +645,6 @@ export function RoomObjects({
           />
         </group>
         <Box at={[0, 0.76, 0.2]} size={[1.35, 0.04, 0.42]} color="#777a75" />
-        <Tag at={[-0.3, 3.05, -0.3]} className="is-label">
-          <span className="chain-tag-title">01 · Payments start here</span>
-          <span className="chain-tag-balance">
-            Delivered so far <strong>{world.received}</strong> coins
-          </span>
-        </Tag>
       </group>
 
       {/* 02 · Validators: click a server to switch it off or on. */}
@@ -597,48 +694,34 @@ export function RoomObjects({
                   />
                 </group>
               ))}
-              <Tag at={[0, 2.05, 0]}>
+              <Sign at={[0, 1.61, 0.46]} text={letter(i)} width={0.24} />
+              <Html center position={[0, 1.65, 0.48]} zIndexRange={[4, 0]}>
                 <button
-                  className={`chain-chip ${online ? 'is-ok' : 'is-off'}`}
-                  aria-label={`Checker ${letter(i)} is ${online ? 'awake' : 'unplugged'}. Click to ${online ? 'unplug' : 'plug in'}`}
+                  className="chain-object-hit"
+                  aria-label={`Checker ${letter(i)}: ${online ? 'unplug' : 'plug in'}`}
+                  aria-pressed={online}
                   onClick={() => onToggle(i)}
-                >
-                  {letter(i)}
-                  <span className="chain-chip-state">
-                    {' '}
-                    · {online ? 'awake' : 'zzz'}
-                  </span>
-                </button>
-              </Tag>
+                />
+              </Html>
+              {hovered === id && (
+                <Bubble
+                  at={[0, 2.15, 0]}
+                  text={online ? 'Tap to unplug' : 'Tap to reconnect'}
+                  tone="plain"
+                />
+              )}
               {online && alarm && (
-                <Bubble at={[0, 2.6, 0]} text="✗ that’s not what I have!" tone="bad" />
+                <Bubble at={[0, 2.6, 0]} text="Seal broken" tone="bad" />
               )}
               {online && fixed && (
-                <Bubble at={[0, 2.6, 0]} text="↺ fixed it" tone="ok" />
+                <Bubble at={[0, 2.6, 0]} text="Restored" tone="ok" />
               )}
             </group>
           );
         })}
-        <Tag
-          at={[3.6, 1.1, 0.3]}
-          className={`is-label ${quorum ? '' : 'is-next'}`}
-        >
-          <span className="chain-tag-title">02 · Checkers</span>
-          <span>“Do you really have the money?”</span>
-          <span>2 of 3 must say yes · {onlineCount(world)} awake</span>
-          {!quorum && (
-            <span className="chain-invalid">Not enough checkers awake!</span>
-          )}
-        </Tag>
       </group>
 
       {/* 03 · Mempool label */}
-      <Tag at={[5.05, 0.05, 0.55]} className="is-label">
-        <span className="chain-tag-title">
-          03 · Waiting room · {waiting.length}
-        </span>
-        <span>More coins on head = rides sooner</span>
-      </Tag>
 
       {/* 04 · Loading bay: the next block fills here. */}
       <group position={[BAY[0], 0, BAY[1]]}>
@@ -663,14 +746,6 @@ export function RoomObjects({
             glow={world.sealing}
           />
         </group>
-        <Tag at={[0, 0.05, 1.05]} className="is-label">
-          <span className="chain-tag-title">04 · Next ride</span>
-          <span>
-            {world.sealing
-              ? 'Full! Sealing…'
-              : `${seatsUsed(world.crate)}/${SEATS} seats taken`}
-          </span>
-        </Tag>
       </group>
 
       {/* 05 · Ledger */}
@@ -708,30 +783,10 @@ export function RoomObjects({
           onOpen={() => onBlock(selected === b.height ? null : b.height)}
         />
       ))}
-      <Tag at={[LEDGER_X, -0.05, 4.05]}>
-        <span className="chain-tag-title">05 · The record book</span>
-        {world.blocks.length > 0 ? (
-          <span className="chain-tag-row">
-            {world.blocks.map((b, i) => (
-              <button
-                key={b.height}
-                aria-pressed={selected === b.height}
-                aria-label={`Open block ${b.height}`}
-                onClick={() => onBlock(selected === b.height ? null : b.height)}
-              >
-                #{b.height}
-                {audit[i] === false ? '×' : ''}
-              </button>
-            ))}
-          </span>
-        ) : (
-          <span>Waiting for the first ride</span>
-        )}
-      </Tag>
       {block && (
-        <Tag at={[-3, 0, 5]} className="chain-record">
+        <Tag at={[slotX(index), 2.7, LEDGER_Z]} className="chain-record">
           <span className="chain-tag-title">
-            Ride #{block.height}
+            Block #{block.height}
             <button
               className="chain-close"
               aria-label="Close block"
@@ -740,14 +795,6 @@ export function RoomObjects({
               ×
             </button>
           </span>
-          <ul className="chain-txs">
-            {block.txs.map((t) => (
-              <li key={t.id}>
-                <i style={{ background: FEE_COLORS[t.fee - 1] }} />
-                Paid {plural(t.amount, 'coin')} · tip {t.fee}
-              </li>
-            ))}
-          </ul>
           <dl className="chain-seal">
             <dt>Seal</dt>
             <dd>
@@ -756,19 +803,21 @@ export function RoomObjects({
             <dt>Inside now</dt>
             <dd>{contentHash && <Stripes hash={contentHash} />}</dd>
           </dl>
-          <span className={audit[index] === false ? 'chain-invalid' : 'chain-valid'}>
+          <span
+            className={audit[index] === false ? 'chain-invalid' : 'chain-valid'}
+          >
             {audit[index] === false
               ? contentHash === block.hash
-                ? '✗ The ride before it was changed'
-                : '✗ Doesn’t match: someone edited this!'
-              : '✓ Seal matches what’s inside'}
+                ? 'Previous seal broken'
+                : 'Contents changed'
+              : 'Seal intact'}
           </span>
           <button
             className={tried.includes('tamper') ? '' : 'chain-go'}
             disabled={world.alteredAt !== null}
             onClick={() => onAlter(index)}
           >
-            Try to cheat: change {block.txs[0].amount} → {block.txs[0].amount + 1} coins
+            Alter {block.txs[0].amount} → {block.txs[0].amount + 1} coins
           </button>
         </Tag>
       )}
@@ -778,7 +827,6 @@ export function RoomObjects({
           key={w.id}
           walker={w}
           clock={clock}
-          hint={hint === 'bump' && w.id === bumpTarget}
           hover={hover}
           onBump={onBump}
         />
@@ -808,19 +856,54 @@ export function RoomObjects({
   );
 }
 /** Corner view on wide screens; a more head-on view keeps the room narrow in portrait. */
-function FitRoom() {
-  const { camera, size, invalidate } = useThree();
-  const portrait = size.width < size.height;
+function FitRoom({ view = 0 }: { view?: number }) {
+  const { camera, size, invalidate, controls } = useThree();
   useEffect(() => {
-    if (portrait) camera.position.set(4, 12, 17);
-    else camera.position.set(10, 11, 15);
-    camera.lookAt(0, 0.5, 0);
-    camera.zoom = portrait
-      ? Math.min(60, size.width / 12.2)
-      : Math.min(78, size.width / 13.5, size.height / 8.5);
+    const target = new Vector3(0, 1.3, 0);
+    camera.position.set(size.width < size.height ? 4 : 10, 11, 17);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    // Fit the room's projected corners, including its walls, in camera space.
+    const corners = [-5.5, 5.5].flatMap((x) =>
+      [-0.4, 3].flatMap((y) =>
+        [-4, 4].map((z) =>
+          new Vector3(x, y, z).applyMatrix4(camera.matrixWorldInverse),
+        ),
+      ),
+    );
+    const xs = corners.map((p) => p.x),
+      ys = corners.map((p) => p.y);
+    const left = Math.min(...xs),
+      right = Math.max(...xs);
+    const bottom = Math.min(...ys),
+      top = Math.max(...ys);
+    const offset = new Vector3(
+      (left + right) / 2,
+      (bottom + top) / 2,
+      0,
+    ).applyQuaternion(camera.quaternion);
+    camera.position.add(offset);
+    target.add(offset);
+    if (camera instanceof PerspectiveCamera) {
+      const vertical = Math.tan((camera.fov * Math.PI) / 360) * 0.86;
+      const horizontal = (vertical * size.width) / size.height;
+      const distance = Math.max(
+        ...corners.flatMap((p) => [
+          Math.abs(p.x - (left + right) / 2) / horizontal + p.z,
+          Math.abs(p.y - (bottom + top) / 2) / vertical + p.z,
+        ]),
+      );
+      camera.position.add(
+        new Vector3(0, 0, distance).applyQuaternion(camera.quaternion),
+      );
+    }
     camera.updateProjectionMatrix();
+    if (controls && 'target' in controls) {
+      (controls.target as Vector3).copy(target);
+      camera.lookAt(target);
+    }
     invalidate();
-  }, [camera, portrait, size.width, size.height, invalidate]);
+  }, [camera, size.width, size.height, invalidate, controls, view]);
   return null;
 }
 export default function BlockchainRoom(props: Props) {
@@ -829,15 +912,14 @@ export default function BlockchainRoom(props: Props) {
       shadows
       frameloop={props.paused ? 'demand' : 'always'}
       dpr={[1, 1.5]}
-      orthographic
-      camera={{ position: [10, 11, 15], zoom: 55, near: 0.1, far: 80 }}
+      camera={{ position: [10, 11, 15], fov: 38, near: 0.1, far: 150 }}
       gl={{ antialias: true, powerPreference: 'low-power' }}
     >
-      <color attach="background" args={['#a7b5aa']} />
-      <ambientLight intensity={1.8} />
+      <color attach="background" args={['#8b9c92']} />
+      <hemisphereLight args={['#fff0cf', '#58675f', 1.5]} />
       <directionalLight
-        position={[-5, 10, 5]}
-        intensity={2.4}
+        position={[-3, 8, 3]}
+        intensity={3}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-9}
@@ -849,11 +931,12 @@ export default function BlockchainRoom(props: Props) {
       <Suspense fallback={null}>
         <RoomObjects {...props} />
       </Suspense>
-      <FitRoom />
+      <FitRoom view={props.view} />
       <OrbitControls
+        makeDefault
         target={[0, 0.5, 0]}
-        minZoom={16}
-        maxZoom={110}
+        minDistance={7}
+        maxDistance={90}
         minPolarAngle={0.35}
         maxPolarAngle={1.25}
         enablePan={false}
