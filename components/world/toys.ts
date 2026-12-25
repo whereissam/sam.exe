@@ -34,6 +34,8 @@ export type Walker = {
   z: number;
   vx: number;
   vz: number;
+  /** Half the width of whoever is coming; a car is wider than a person. */
+  reach?: number;
 };
 export type ToyEvent = 'knock' | 'bounce' | 'splash' | 'return' | 'strike';
 
@@ -180,11 +182,16 @@ function step(
       // A generous boot for the ball: walking straight on from the spawn point
       // passes just beside it, and nobody lines up a kick from this camera.
       const bowling = t.kind === 'bowl' && walker.vx < -1 && t.vx === 0;
-      const reach = bowling ? 0.85 : spec.radius + 0.24;
+      const wide = walker.reach ?? 0.24;
+      const reach = bowling ? Math.max(0.85, wide + 0.3) : spec.radius + wide;
       if (distance < reach) {
         const nx = bowling ? -1 : dx / distance;
         const nz = bowling ? 0 : dz / distance;
-        const closing = (walker.vx - t.vx) * nx + (walker.vz - t.vz) * nz;
+        // A car arrives three times as fast as a person; the toys need not leave so.
+        const closing = Math.min(
+          5,
+          (walker.vx - t.vx) * nx + (walker.vz - t.vz) * nz,
+        );
         if (closing > 0.15) {
           // The way the visitor is walking counts for more than where they touch.
           const pace = Math.hypot(walker.vx, walker.vz) || 1;

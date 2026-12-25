@@ -6,7 +6,7 @@ import { Html } from '@react-three/drei';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { Eye, ArrowDown } from 'lucide-react';
 import type { SummitRide } from './summit-lift';
-import { screenCentre } from './VisitorBoat';
+import { screenCentre } from './Vehicle';
 
 /** A real perspective camera at eye level, independent of the island's orthographic orbit. */
 export default function SummitView({

@@ -21,7 +21,6 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { TeaCup } from './TeaCup';
 import { teaPose, placeTeaHand } from './tea-motion';
 import { TeaTable } from './TeaTable';
-import { ConversationBubbles } from './ConversationBubbles';
 import { conversationHeading } from './conversation';
 import { ModelBoundary } from './DistrictModel';
 import { Rest, type DailyRoutine } from './daily-routine';
@@ -523,11 +522,18 @@ export default function Companions({
       conversationActive.current=false;
       const actor=ride.character==='sam'?sam.current:companion.current;
       actor.position.set(ride.pose.x,ride.pose.y,ride.pose.z);
-      if (sailing) actor.rotation.y = sailRide.current.pose.yaw;
+      if (sailing) {
+        const { pose, passenger } = sailRide.current;
+        const other = actor === sam.current ? companion.current : sam.current;
+        actor.rotation.set(pose.pitch ?? 0, pose.yaw, 0, 'YXZ');
+        other.position.set(passenger.x, passenger.y, passenger.z);
+        other.rotation.set(passenger.pitch ?? 0, passenger.yaw, 0, 'YXZ');
+      }
       const walker=model.walkers[ride.character];
       walker.position.x=ride.pose.x;walker.position.z=ride.pose.z;walker.walking=false;
       for(const motion of [m0.current,m1.current]) { motion.walking=false;motion.seated=false;motion.routine=undefined;motion.conversing=false; }
-      positionRef.current.x=ride.pose.x;positionRef.current.z=ride.pose.z;
+      const at=sailing?sailRide.current.at:ride.pose;
+      positionRef.current.x=at.x;positionRef.current.z=at.z;
       return;
     }
     const elapsed = dt;
@@ -673,7 +679,6 @@ export default function Companions({
   });
   return (
     <>
-      <ConversationBubbles active={conversationActive} key={reset} sam={sam} companion={companion} samMotion={m0} companionMotion={m1} paused={paused || emotes || !!target} />
       <TeaTable
         working={tourLabel === 'Working together'}
         tea={tourLabel === 'Tea for two'}

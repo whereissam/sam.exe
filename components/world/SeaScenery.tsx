@@ -250,12 +250,15 @@ const POD = 3;
  *  start so boarding never stalls, but drawn only while someone is sailing. */
 export function SeaScenery({
   active,
+  afloat,
   boat,
   spray,
   reduced,
   onSplash,
 }: {
   active: boolean;
+  /** Dolphins keep company with a boat, not with a car. */
+  afloat: boolean;
   boat: RefObject<Boat>;
   spray: Spray;
   reduced: boolean;
@@ -375,7 +378,7 @@ export function SeaScenery({
       l.wet = 1;
     }
     const open = Math.hypot(l.x, l.z + 18);
-    const room = open > 32 && open < SEA_RADIUS + 6 && !reduced;
+    const room = afloat && open > 32 && open < SEA_RADIUS + 6 && !reduced;
     for (let i = 0; i < POD; i++) {
       const k = (t - l.start - i * 0.4) / SPAN;
       const flying = room && l.wet > 0 && k > 0 && k < 1;
