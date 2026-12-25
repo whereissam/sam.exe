@@ -74,12 +74,12 @@ export default function SummitLift({
     const close =
       !autonomous.current &&
       harborHeight(player.current) >= 6.9 &&
-      Math.hypot(player.current.x - 3.5, player.current.z + 18) < 1.4;
+      Math.hypot(player.current.x - 3.5, player.current.z + 18) < 2.3;
     const boarded =
       Math.hypot(
         player.current.x - SUMMIT_LANDING.x,
         player.current.z - SUMMIT_LANDING.z,
-      ) < 0.5;
+      ) < 2.3;
     if (boarded !== wasInside.current) {
       wasInside.current = boarded;
       setInside(boarded);
@@ -157,7 +157,7 @@ export default function SummitLift({
               disabled={paused || !inside}
               onClick={ascend}
             >
-              {inside ? '點星環 · 登上塔頂' : '從欄杆缺口進入星環'}
+              {inside ? '下車 · 登上塔頂' : '把車開近星環'}
             </button>
           </Html>
         )}

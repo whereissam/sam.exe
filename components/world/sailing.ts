@@ -1,4 +1,5 @@
 import { CITY_CENTER, cityPoint } from './city-layout';
+import { SLIPWAY } from './driving';
 import { HARBOR_DOCKS, SEA_LEVEL, type Pose } from './harbor-fleet';
 
 /** The visitor's boat: arcade handling, floating things to knock about, and a
@@ -26,11 +27,15 @@ export type Race = {
   time: number;
   best: number | null;
 };
+type Seat = { x: number; y: number; z: number; yaw: number; pitch?: number };
 export type SailRide = {
   active: boolean;
-  leaving: boolean;
   character: 'sam' | 'companion';
-  pose: { x: number; y: number; z: number; yaw: number };
+  /** Where the driver and the other traveller sit. */
+  pose: Seat;
+  passenger: Seat;
+  /** The middle of the vehicle, which is what bumps into things. */
+  at: { x: number; z: number };
 };
 
 export const TOP_SPEED = 10;
@@ -39,16 +44,17 @@ const REVERSE_SPEED = 3;
 export const WALL_RADIUS = 27.2;
 export const SEA_RADIUS = 58;
 const HULL = { reach: 0.75, radius: 0.62 };
-const MOORING_ANGLE = -0.26;
+const MOORING_ANGLE = -0.21;
 export const MOORING: Pose = {
   ...cityPoint(28.7, MOORING_ANGLE),
   yaw: MOORING_ANGLE + Math.PI / 2,
 };
 export const createSailRide = (): SailRide => ({
   active: false,
-  leaving: false,
   character: 'sam',
   pose: { x: MOORING.x, y: SEA_LEVEL, z: MOORING.z, yaw: MOORING.yaw },
+  passenger: { x: MOORING.x, y: SEA_LEVEL, z: MOORING.z, yaw: MOORING.yaw },
+  at: { x: MOORING.x, z: MOORING.z },
 });
 export const mooredBoat = (): Boat => ({ ...MOORING, speed: 0, rudder: 0 });
 
@@ -135,8 +141,22 @@ const PIER = [
   { z: 0, halfWidth: 1.05, halfDepth: 2.1 },
   { z: 1.6, halfWidth: 2.65, halfDepth: 0.55 },
 ];
+const TIMBER = [
+  ...HARBOR_DOCKS.map(({ radius, angle }) => ({ radius, angle, boxes: PIER })),
+  {
+    radius: (SLIPWAY.start + SLIPWAY.end) / 2,
+    angle: SLIPWAY.angle,
+    boxes: [
+      {
+        z: 0,
+        halfWidth: SLIPWAY.halfWidth + 0.15,
+        halfDepth: (SLIPWAY.end - SLIPWAY.start) / 2,
+      },
+    ],
+  },
+];
 function outOfPiers(p: { x: number; z: number }, radius: number): Push {
-  for (const dock of HARBOR_DOCKS) {
+  for (const dock of TIMBER) {
     const center = cityPoint(dock.radius, dock.angle);
     const cos = Math.cos(dock.angle);
     const sin = Math.sin(dock.angle);
@@ -144,7 +164,7 @@ function outOfPiers(p: { x: number; z: number }, radius: number): Push {
     const dz = p.z - center.z;
     const lx = dx * cos - dz * sin;
     const lz = dx * sin + dz * cos;
-    for (const box of PIER) {
+    for (const box of dock.boxes) {
       const nx = clamp(lx, -box.halfWidth, box.halfWidth);
       const nz = clamp(lz, box.z - box.halfDepth, box.z + box.halfDepth);
       let px = lx - nx;

@@ -360,31 +360,17 @@ export function Harbor({
   reduced,
   lowPower,
   traffic,
-  onWalk,
 }: {
   traffic: React.RefObject<Pose[]>;
   night: boolean;
   paused: boolean;
   reduced: boolean;
   lowPower: boolean;
-  onWalk: (p: { x: number; z: number }) => void;
 }) {
   return (
     <group>
       <OceanBackdrop />
-      <group
-        onClick={(event) => {
-          if (
-            event.delta > 5 ||
-            paused ||
-            !event.face ||
-            event.face.normal.y < 0.5
-          )
-            return;
-          onWalk({ x: event.point.x, z: event.point.z });
-          event.stopPropagation();
-        }}
-      >
+      <group>
         <StaticBatch version={night}>
           <CanalCity night={night} paused={paused} reduced={reduced} />
           {CITY_TREES.slice(0, 2).map((tree) => (

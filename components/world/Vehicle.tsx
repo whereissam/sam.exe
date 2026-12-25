@@ -1,5 +1,5 @@
 'use client';
-/* oxlint-disable react/react-compiler -- The boat, cargo and camera are simulated in refs on animation frames. */
+/* oxlint-disable react/react-compiler -- The car, boat, cargo and camera are simulated in refs on animation frames. */
 import {
   useCallback,
   useEffect,
@@ -9,19 +9,37 @@ import {
   type RefObject,
 } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Html, useCursor } from '@react-three/drei';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Anchor } from 'lucide-react';
 import { playSound } from '../audio/sound';
 import { openSea, type SeaSound } from '../audio/sea-sound';
 import { atmosphere } from './atmosphere';
+import { DriveWays } from './DriveWays';
 import { SeaScenery } from './SeaScenery';
 import { sprayPainter } from './spray-mesh';
 import { POOL, createSpray, splash, stepSpray, throwBit } from './spray';
-import { CITY_CENTER, cityPoint } from './city-layout';
+import { CITY_CENTER, CITY_HOMES, cityPoint } from './city-layout';
+import type { District } from './districts';
+import {
+  CAR_START,
+  DRIVE_SPEED,
+  SLIPWAY,
+  beaching,
+  driveHeight,
+  exhibitAt,
+  forwardSpeed,
+  inCanal,
+  landCar,
+  launchBoat,
+  parkedCar,
+  slideSpeed,
+  slipwayPoint,
+  stepCar,
+} from './driving';
 import { SEA_LEVEL, type Pose } from './harbor-fleet';
-import type { Point } from './movement';
+import { CLOCK_Z, ROOM_PORTAL } from './island-layout';
 import {
   BEST_LAP_KEY,
   GATES,
@@ -168,6 +186,70 @@ function boatGeometry() {
     box([0, 0.05, -1.3], [0.1, 0.6, 0.12], '#2b4145'),
     box([0.4, 0.75, -1.08], [0.035, 0.85, 0.035], '#a97544'),
     box([0.4, 1.06, -1.3], [0.02, 0.24, 0.4], '#ffc857'),
+  ]);
+}
+
+const WHEELS: Vec[] = [
+  [-0.53, 0.27, 0.62],
+  [0.53, 0.27, 0.62],
+  [-0.53, 0.27, -0.6],
+  [0.53, 0.27, -0.6],
+];
+/** An open runabout in the boat's colours: the same machine, on wheels. The
+ *  sides are high enough to hide the travellers' legs. */
+function carGeometry() {
+  const red = '#d0452f';
+  const cream = '#fbeccb';
+  const bonnet = new THREE.BoxGeometry(0.94, 0.3, 0.62);
+  const p = bonnet.attributes.position;
+  for (let i = 0; i < p.count; i++)
+    if (p.getZ(i) > 0 && p.getY(i) > 0) p.setY(i, 0.04);
+  bonnet.computeVertexNormals();
+  const arch = (x: number, z: number) =>
+    box([x, 0.5, z], [0.14, 0.12, 0.72], cream);
+  return mergeGeometries([
+    box([0, 0.36, 0], [0.9, 0.26, 1.86], red),
+    tinted(bonnet, red, [0, 0.64, 0.6]),
+    ...[-0.44, 0.44].map((x) => box([x, 0.62, -0.32], [0.09, 0.34, 1.16], red)),
+    box([0, 0.62, -0.9], [0.96, 0.34, 0.09], red),
+    ...[-0.44, 0.44].map((x) => box([x, 0.8, -0.32], [0.12, 0.05, 1.2], cream)),
+    box([0, 0.8, -0.9], [0.98, 0.05, 0.12], cream),
+    ...WHEELS.map(([x, , z]) => arch(x * 0.94, z)),
+    box([0, 0.32, 0.97], [1.02, 0.14, 0.1], cream),
+    box([0, 0.32, -0.97], [1.02, 0.14, 0.1], cream),
+    // Windscreen, in the frame the boat's console also wears.
+    box([0, 0.95, 0.3], [0.86, 0.3, 0.03], '#9fd3dc'),
+    box([0, 1.12, 0.3], [0.94, 0.05, 0.06], cream),
+    ...[-0.45, 0.45].map((x) => box([x, 0.94, 0.3], [0.05, 0.36, 0.06], cream)),
+    box([0, 0.55, 0.92], [0.5, 0.12, 0.05], '#38565b'),
+    ...[-0.34, 0.34].map((x) =>
+      tinted(
+        new THREE.CylinderGeometry(0.1, 0.1, 0.08, 12).rotateX(Math.PI / 2),
+        '#fff3c4',
+        [x, 0.56, 0.94],
+      ),
+    ),
+    // Spare wheel and the same flag the boat flies.
+    tinted(
+      new THREE.CylinderGeometry(0.25, 0.25, 0.14, 14).rotateX(Math.PI / 2),
+      '#2b3b40',
+      [0, 0.66, -1.02],
+    ),
+    box([0.4, 1.15, -0.9], [0.035, 0.75, 0.035], '#a97544'),
+    box([0.4, 1.4, -1.1], [0.02, 0.24, 0.4], '#ffc857'),
+  ]);
+}
+function wheelGeometry() {
+  return mergeGeometries([
+    tinted(
+      new THREE.CylinderGeometry(0.27, 0.27, 0.2, 16).rotateZ(Math.PI / 2),
+      '#2b3b40',
+    ),
+    tinted(
+      new THREE.CylinderGeometry(0.14, 0.14, 0.22, 8).rotateZ(Math.PI / 2),
+      '#fbeccb',
+    ),
+    box([0, 0, 0], [0.225, 0.4, 0.06], '#fbeccb'),
   ]);
 }
 
@@ -351,39 +433,68 @@ function useWake() {
   return wake;
 }
 
-export default function VisitorBoat({
+/** Buildings the camera has to see over. */
+const TALL = [
+  ...CITY_HOMES.map((h) => ({ x: h.x, z: h.z, radius: 1.9, top: h.y + 4.6 })),
+  { x: ROOM_PORTAL.x, z: ROOM_PORTAL.z - 0.6, radius: 2, top: 3.4 },
+  { x: 0, z: CLOCK_Z, radius: 1.1, top: 8.4 },
+];
+/** Where the car was left. Visiting an exhibit unmounts the island, and nobody
+ *  expects to come back to a car that has driven itself home. */
+let parked: Pose | null = null;
+type Look = { yaw: number; pitch: number; zoom: number; held: boolean };
+
+/** The one thing the visitor controls: a car on land, a boat on water. */
+export default function Vehicle({
   ride,
   traffic,
-  player,
   character,
   keys,
-  request,
+  zoomCommand,
+  started,
   paused,
   blocked,
   reduced,
   night,
-  onActive,
+  moving,
+  onAfloat,
+  onNear,
 }: {
   ride: RefObject<SailRide>;
   traffic: RefObject<Pose[]>;
-  player: RefObject<Point>;
   character: 'sam' | 'companion';
   keys: RefObject<Set<string>>;
-  request: number;
+  zoomCommand: { direction: number; sequence: number };
+  /** The island is on screen, so the opening shot may begin. */
+  started: boolean;
   paused: boolean;
+  /** Someone has stepped out to ride the summit lift. */
   blocked: boolean;
   reduced: boolean;
   night: boolean;
-  onActive: (active: boolean) => void;
+  /** True while the car moves under its own power, for doors and pickups. */
+  moving: RefObject<boolean>;
+  onAfloat: (afloat: boolean) => void;
+  onNear: (district: District | null) => void;
 }) {
-  const { get, set, size, invalidate } = useThree();
+  const { get, set, size, gl, invalidate } = useThree();
+  /** On the water, and everything that belongs to it. */
   const [active, setActive] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  useCursor(hovered && !active && !paused);
+  const driving = !blocked;
+  const car = useRef(parkedCar(parked ?? CAR_START));
+  const afloat = useRef(false);
+  const wheels = useRef<(THREE.Group | null)[]>([]);
+  const body = useRef<THREE.Group>(null);
+  const roll = useRef(0);
+  const squash = useRef(0);
+  const swapped = useRef(1);
+  const near = useRef<string | null>(null);
+  const loft = useRef(0);
+  const intro = useRef(parked || reduced ? 1 : 0);
+  const look = useRef<Look>({ yaw: 0, pitch: 0, zoom: 1, held: false });
   const boat = useRef(mooredBoat());
   const floats = useRef(createFloats());
   const race = useRef(createRace());
-  const shore = useRef<Point>({ x: 0, z: 2 });
   const hull = useRef<THREE.Group>(null);
   const pointer = useRef<THREE.Group>(null);
   const beacon = useRef<THREE.Group>(null);
@@ -393,7 +504,7 @@ export default function VisitorBoat({
     () => new THREE.PerspectiveCamera(42, 1, 0.1, 500),
     [],
   );
-  const chase = useRef({ yaw: MOORING.yaw, settled: false });
+  const chase = useRef({ yaw: car.current.yaw, settled: false });
   const gateText = useRef<HTMLSpanElement>(null);
   const cargoText = useRef<HTMLSpanElement>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -412,6 +523,8 @@ export default function VisitorBoat({
   const geometry = useMemo(
     () => ({
       boat: boatGeometry(),
+      car: carGeometry(),
+      wheel: wheelGeometry(),
       buoy: buoyGeometry(),
       barrel: barrelGeometry(),
       crate: crateGeometry(),
@@ -429,9 +542,9 @@ export default function VisitorBoat({
   );
   const cargo = useMemo(() => floats.current.filter((f) => !f.home).length, []);
 
-  const board = useCallback(() => {
-    if (paused || blocked || ride.current.active) return;
-    boat.current = mooredBoat();
+  /** Off the slipway and into the water, keeping whatever speed it had. */
+  const launch = useCallback(() => {
+    boat.current = launchBoat(car.current);
     floats.current = createFloats();
     let best: number | null = null;
     try {
@@ -440,69 +553,145 @@ export default function VisitorBoat({
       // Without storage the best lap lasts for this visit only.
     }
     race.current = createRace(race.current.best ?? best);
-    shore.current = { ...player.current };
-    chase.current = { yaw: MOORING.yaw, settled: false };
     wake.points.length = 0;
     air.current = createAir();
     tank.current = createTank();
-    shake.current = freeze.current = 0;
-    ride.current.character = character;
-    ride.current.leaving = false;
-    ride.current.active = true;
-    setHovered(false);
+    afloat.current = true;
+    swapped.current = 0;
+    near.current = null;
+    onNear(null);
     setActive(true);
-    onActive(true);
-    playSound('boat');
+    onAfloat(true);
     invalidate();
-  }, [paused, blocked, ride, player, character, wake, onActive, invalidate]);
+  }, [wake, onNear, onAfloat, invalidate]);
+  const ashore = useCallback(
+    (next: ReturnType<typeof parkedCar>) => {
+      car.current = next;
+      afloat.current = false;
+      swapped.current = 0;
+      wake.points.length = 0;
+      setActive(false);
+      onAfloat(false);
+      invalidate();
+    },
+    [wake, onAfloat, invalidate],
+  );
   const leave = useCallback(() => {
-    ride.current.leaving = true;
-    invalidate();
-  }, [ride, invalidate]);
+    if (!afloat.current) return;
+    ashore(parkedCar({ ...slipwayPoint(25), yaw: SLIPWAY.angle + Math.PI }));
+    chase.current.settled = false;
+  }, [ashore]);
 
-  // The menu entry and keyboard shortcut arrive as a counter from the page.
-  const seen = useRef(request);
   useEffect(() => {
-    if (request === seen.current) return;
-    seen.current = request;
-    board();
-  }, [request, board]);
+    const seat = ride.current;
+    seat.active = driving;
+    seat.character = character;
+    invalidate();
+    return () => {
+      seat.active = false;
+    };
+  }, [driving, character, ride, invalidate]);
   useEffect(
     () => () => {
-      // A reset while afloat must not leave the page thinking someone is aboard.
-      if (ride.current.active) {
-        ride.current.active = false;
-        onActive(false);
-      }
+      // A reset while afloat must not leave the page thinking it still is.
+      if (afloat.current) onAfloat(false);
+      parked = afloat.current
+        ? null
+        : { x: car.current.x, z: car.current.z, yaw: car.current.yaw };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
     [],
   );
   useEffect(() => {
-    if (!active) return;
+    if (!driving) return;
     const key = (event: KeyboardEvent) => {
       if (paused) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const typing = !!target?.closest('button, input, textarea, dialog');
       const name = event.key.toLowerCase();
-      // The page clears released keys, so boost only has to be added here.
+      // The page clears released keys, so these only have to be added here.
       if (name === 'shift') keys.current.add('shift');
+      if (name === ' ' && !typing) {
+        event.preventDefault();
+        keys.current.add(' ');
+      }
       if (name === 'h' && !event.repeat && !event.metaKey && !event.ctrlKey)
         sea.current?.horn();
-      if (event.key !== 'Escape') return;
+      invalidate();
+      if (event.key !== 'Escape' || !afloat.current) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       leave();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  }, [active, paused, leave, keys]);
+  }, [driving, paused, leave, keys, invalidate]);
+  // Drag to glance around; driving on brings the view back behind the wheel.
+  useEffect(() => {
+    if (!driving || paused) return;
+    const element = gl.domElement;
+    const view = look.current;
+    let from: { id: number; x: number; y: number } | null = null;
+    const down = (event: PointerEvent) => {
+      from = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    };
+    const move = (event: PointerEvent) => {
+      if (!from || from.id !== event.pointerId) return;
+      view.held = true;
+      view.yaw -= (event.clientX - from.x) * 0.006;
+      view.pitch = Math.max(
+        -0.5,
+        Math.min(2.2, view.pitch + (event.clientY - from.y) * 0.008),
+      );
+      from.x = event.clientX;
+      from.y = event.clientY;
+      invalidate();
+    };
+    const up = () => {
+      from = null;
+      view.held = false;
+    };
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      view.zoom = Math.max(
+        0.7,
+        Math.min(3.4, view.zoom * Math.exp(event.deltaY * 0.0012)),
+      );
+      invalidate();
+    };
+    element.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    element.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      up();
+      element.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      element.removeEventListener('wheel', wheel);
+    };
+  }, [driving, paused, gl, invalidate]);
+  useEffect(() => {
+    if (!zoomCommand.direction) return;
+    look.current.zoom = Math.max(
+      0.7,
+      Math.min(
+        3.4,
+        look.current.zoom * (zoomCommand.direction > 0 ? 0.8 : 1.25),
+      ),
+    );
+    invalidate();
+  }, [zoomCommand, invalidate]);
   // The layers run only while someone is at the helm of a moving world.
   useEffect(() => {
-    if (!active || paused) return;
+    if (!driving || paused) return;
     return () => {
       sea.current?.stop();
       sea.current = null;
     };
-  }, [active, paused]);
+  }, [driving, paused]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 3200);
@@ -510,7 +699,7 @@ export default function VisitorBoat({
   }, [toast]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!driving) return;
     const previous = get().camera;
     set({ camera });
     invalidate();
@@ -518,7 +707,7 @@ export default function VisitorBoat({
       set({ camera: previous });
       invalidate();
     };
-  }, [active, camera, get, set, invalidate]);
+  }, [driving, camera, get, set, invalidate]);
   useEffect(() => {
     camera.aspect = size.width / size.height;
     camera.updateProjectionMatrix();
@@ -569,6 +758,37 @@ export default function VisitorBoat({
   }, [paint, spray]);
   useEffect(drawSpray, [drawSpray]);
 
+  /** Lit by nothing, so at night it has to be mixed darker by hand. */
+  const dust = useCallback(
+    (x: number, y: number, z: number, count: number, force: number) => {
+      if (reduced) return;
+      const colors =
+        atmosphere.night.value > 0.5
+          ? [0x858cae, 0x6d7393]
+          : [0xe9d8b4, 0xcdb68b];
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * 6.28;
+        const out = (0.3 + Math.random() * 0.7) * force;
+        throwBit(spray, {
+          x,
+          y,
+          z,
+          vx: Math.sin(a) * out,
+          vy: (0.4 + Math.random() * 0.6) * force,
+          vz: Math.cos(a) * out,
+          size: 0.035 + Math.random() * 0.05,
+          life: 0.5 + Math.random() * 0.5,
+          color: colors[i % 2],
+          plank: false,
+          spin: 0,
+          fall: 0.15,
+          floor: y - 0.05,
+        });
+      }
+    },
+    [reduced, spray],
+  );
+
   // Before the travellers move, so whoever is aboard shares this frame's pose.
   useFrame((_, delta) => {
     if (paused) return;
@@ -578,27 +798,113 @@ export default function VisitorBoat({
       freeze.current -= dt;
       dt *= 0.12;
     }
-    if (!reduced || active) time.current += dt;
+    if (!reduced || afloat.current) time.current += dt;
     const b = boat.current;
     const r = ride.current;
     wake.material.uniforms.night.value = night ? 1 : 0;
-    if (r.active && r.leaving) {
-      // One frame at the old spot ashore hands the traveller back to walking.
-      if (r.pose.x === shore.current.x && r.pose.z === shore.current.z) {
-        r.active = false;
-        r.leaving = false;
-        boat.current = mooredBoat();
-        wake.points.length = 0;
-        setActive(false);
-        onActive(false);
-      } else {
-        r.pose.x = shore.current.x;
-        r.pose.z = shore.current.z;
+    const c = car.current;
+    let speed = 0;
+    if (r.active && !afloat.current) {
+      const k = keys.current;
+      const on = (...names: string[]) =>
+        Number(names.some((name) => k.has(name)));
+      const throttle = on('w', 'arrowup') - on('s', 'arrowdown') || on('shift');
+      const turn = on('a', 'arrowleft') - on('d', 'arrowright');
+      const boost = stepTank(tank.current, k.has('shift') && throttle > 0, dt);
+      const drift = k.has(' ');
+      if (boost && !firing.current) sea.current?.boost();
+      firing.current = boost;
+      const {
+        impact,
+        landing,
+        afloat: wet,
+      } = stepCar(c, { throttle, turn, boost, drift }, dt);
+      speed = forwardSpeed(c);
+      const pace = Math.hypot(c.vx, c.vz);
+      const back = {
+        x: c.x - Math.sin(c.yaw) * 0.6,
+        z: c.z - Math.cos(c.yaw) * 0.6,
+      };
+      if (impact > 0.15) {
+        sea.current?.hit('wall', impact * 0.7);
+        shake.current = Math.min(1, Math.max(shake.current, impact * 0.8));
+        dust(c.x + Math.sin(c.yaw), c.y + 0.2, c.z + Math.cos(c.yaw), 10, 1.5);
       }
-      invalidate();
-      return;
+      if (landing > 3) {
+        const force = Math.min(1, landing / 13);
+        sea.current?.hit('ramp', force * 0.6);
+        shake.current = Math.max(shake.current, force * 0.7);
+        squash.current = Math.max(squash.current, force);
+        dust(c.x, c.y + 0.05, c.z, Math.round(12 + force * 26), 2 + force);
+      }
+      const slide = Math.abs(slideSpeed(c));
+      const canal = c.grounded && inCanal(c);
+      mist.current =
+        c.grounded && pace > 1.5 && !reduced
+          ? mist.current + dt * (canal ? pace * 14 : pace * 1.6 + slide * 16)
+          : 0;
+      for (; mist.current >= 1; mist.current--) {
+        const side = Math.random() < 0.5 ? -0.5 : 0.5;
+        const x = back.x + Math.cos(c.yaw) * side;
+        const z = back.z - Math.sin(c.yaw) * side;
+        if (canal)
+          throwBit(spray, {
+            x,
+            y: c.y + 0.1,
+            z,
+            vx: Math.cos(c.yaw) * side * 5 + c.vx * 0.3,
+            vy: 1.6 + Math.random() * 2,
+            vz: -Math.sin(c.yaw) * side * 5 + c.vz * 0.3,
+            size: 0.03 + Math.random() * 0.05,
+            life: 0.5 + Math.random() * 0.3,
+            color: 0xffffff,
+            plank: false,
+            spin: 0,
+            floor: c.y - 0.1,
+          });
+        else dust(x, c.y + 0.08, z, 1, 0.5 + slide * 0.12);
+      }
+      sea.current ??= openSea();
+      sea.current?.update({
+        effort: speed / DRIVE_SPEED,
+        throttle,
+        boost,
+        airborne: !c.grounded,
+        land: true,
+      });
+      if (fuel.current) {
+        fuel.current.style.transform = `scaleX(${tank.current.fuel.toFixed(3)})`;
+        fuel.current.style.opacity = tank.current.spent ? '0.4' : '1';
+      }
+      moving.current = pace > 0.3;
+      const exhibit = exhibitAt(c);
+      if ((exhibit?.id ?? null) !== near.current) {
+        near.current = exhibit?.id ?? null;
+        onNear(exhibit);
+      }
+      roll.current += (speed * dt) / 0.27;
+      if (wet) {
+        launch();
+        const force = Math.min(1, 0.35 + Math.abs(c.vy) / 14);
+        sea.current?.hit('landing', force);
+        shake.current = Math.max(shake.current, force * 0.8);
+        splash(
+          spray,
+          { x: c.x, y: SEA_LEVEL - 0.25, z: c.z },
+          60 + Math.round(force * 90),
+          2.4 + force * 3,
+        );
+      }
+      // A parked car on a phone lets the whole island rest.
+      if (pace > 0.02 || !c.grounded || throttle || turn) invalidate();
+    } else if (r.active && beaching(b)) {
+      moving.current = true;
+      ashore(landCar(b));
+      sea.current?.hit('landing', 0.35);
+      splash(spray, { x: b.x, y: SEA_LEVEL - 0.25, z: b.z }, 50, 2.6);
     }
-    if (r.active) {
+    if (r.active && afloat.current) {
+      moving.current = false;
       const k = keys.current;
       const on = (...names: string[]) =>
         Number(names.some((name) => k.has(name)));
@@ -719,6 +1025,7 @@ export default function VisitorBoat({
         throttle,
         boost,
         airborne: air.current.height > 0.15 && rampHeight(b) === 0,
+        land: false,
       });
       gull.current -= dt;
       if (gull.current < 0) {
@@ -774,16 +1081,19 @@ export default function VisitorBoat({
     }
     stepSpray(spray, SEA_LEVEL - 0.3, dt);
     drawSpray();
-    const up = r.active ? air.current.height : 0;
+    const wetNow = afloat.current;
+    const up = wetNow ? air.current.height : 0;
+    // The low swell shows from the road too, but only a hull leaves a wake.
+    if (!wetNow) Object.assign(b, { x: c.x, z: c.z, yaw: c.yaw, speed: 0 });
     atmosphere.boat.value.x = b.x;
     atmosphere.boat.value.y = b.z;
-    atmosphere.boat.value.z = r.active ? 1 : 0;
+    atmosphere.boat.value.z = r.active ? (wetNow ? 1 : 2) : 0;
     atmosphere.bow.value.x = Math.sin(b.yaw);
     atmosphere.bow.value.y = Math.cos(b.yaw);
     atmosphere.bow.value.z = up;
     const effort = b.speed / TOP_SPEED;
     const bob = reduced ? 0 : Math.sin(time.current * 1.8) * 0.035;
-    const roll = reduced
+    const heel = reduced
       ? 0
       : b.rudder * effort * 0.24 + Math.sin(time.current * 1.3) * 0.02;
     const trim = reduced
@@ -792,18 +1102,65 @@ export default function VisitorBoat({
         (up > 0 ? Math.max(-0.5, Math.min(0.5, air.current.rise * 0.085)) : 0);
     if (hull.current) {
       hull.current.position.set(b.x, SEA_LEVEL - 0.28 + bob + up, b.z);
-      hull.current.rotation.set(trim, b.yaw, roll, 'YXZ');
+      hull.current.rotation.set(trim, b.yaw, heel, 'YXZ');
+    }
+    // The new shape pops out of the splash instead of blinking into place.
+    swapped.current = Math.min(1, swapped.current + dt * 2.6);
+    const t = swapped.current;
+    const pop = reduced ? 1 : 1 - Math.cos(t * 9) * (1 - t) * 0.45;
+    if (hull.current) {
+      hull.current.visible = wetNow;
+      hull.current.scale.setScalar(pop);
+    }
+    if (body.current) {
+      body.current.visible = !wetNow;
+      squash.current *= Math.exp(-7 * dt);
+      const reach = { x: Math.sin(c.yaw) * 0.6, z: Math.cos(c.yaw) * 0.6 };
+      const front = driveHeight({ x: c.x + reach.x, z: c.z + reach.z });
+      const rear = driveHeight({ x: c.x - reach.x, z: c.z - reach.z });
+      const slope =
+        c.grounded &&
+        front !== null &&
+        rear !== null &&
+        // Nose against a wall is not nose up a hill.
+        Math.abs((front + rear) / 2 - c.y) < 0.12
+          ? -Math.atan2(front - rear, 1.2)
+          : Math.max(-0.5, Math.min(0.7, -c.vy * 0.05));
+      const settle = 1 - Math.exp(-14 * dt);
+      const lean = reduced
+        ? 0
+        : c.steer * Math.min(1, Math.abs(speed) / 8) * 0.09;
+      body.current.position.set(c.x, c.y, c.z);
+      body.current.rotation.order = 'YXZ';
+      body.current.rotation.y = c.yaw;
+      body.current.rotation.x += (slope - body.current.rotation.x) * settle;
+      body.current.rotation.z += (lean - body.current.rotation.z) * settle;
+      body.current.scale.set(pop, pop * (1 - squash.current * 0.28), pop);
+      wheels.current.forEach((wheel, i) => {
+        wheel?.rotation.set(roll.current, i < 2 ? c.steer * 0.45 : 0, 0, 'YXZ');
+      });
     }
     if (r.active) {
-      // Standing on the deck behind the console.
-      r.pose.x = b.x - Math.sin(b.yaw) * 0.42;
-      r.pose.z = b.z - Math.cos(b.yaw) * 0.42;
-      r.pose.y = SEA_LEVEL - 0.28 + bob + up + 0.1;
-      r.pose.yaw = b.yaw;
+      // Side by side: behind the console afloat, behind the windscreen ashore.
+      const at = wetNow ? b : c;
+      const set = wetNow ? -0.42 : -0.24;
+      const tip = wetNow ? 0 : (body.current?.rotation.x ?? 0);
+      const y = wetNow ? SEA_LEVEL - 0.28 + bob + up + 0.1 : c.y + 0.24;
+      const seat = (side: number, out: typeof r.pose) => {
+        out.x = at.x + Math.sin(at.yaw) * set + Math.cos(at.yaw) * side;
+        out.z = at.z + Math.cos(at.yaw) * set - Math.sin(at.yaw) * side;
+        out.y = y - Math.sin(tip) * set;
+        out.yaw = at.yaw;
+        out.pitch = tip;
+      };
+      seat(0.21, r.pose);
+      seat(-0.21, r.passenger);
+      r.at.x = at.x;
+      r.at.z = at.z;
     }
 
     const trail = wake.points;
-    if (r.active) {
+    if (wetNow) {
       for (const p of trail) p.age += dt / 3.4;
       while (trail.length && trail[trail.length - 1].age >= 1) trail.pop();
       const stern = {
@@ -848,12 +1205,12 @@ export default function VisitorBoat({
     }
     position.needsUpdate = true;
     age.needsUpdate = true;
-    drawFloats();
+    if (wetNow) drawFloats();
 
     const gate = GATES[race.current.next];
     const goal = cityPoint((GATE_INNER + GATE_OUTER) / 2, gate);
     if (beacon.current) {
-      beacon.current.visible = r.active;
+      beacon.current.visible = wetNow;
       beacon.current.position.set(
         goal.x,
         SEA_LEVEL + 2.6 + Math.sin(time.current * 2.4) * 0.2,
@@ -862,50 +1219,107 @@ export default function VisitorBoat({
       beacon.current.rotation.y = time.current * 1.4;
     }
     if (pointer.current) {
-      pointer.current.visible = r.active;
+      pointer.current.visible = wetNow;
       pointer.current.position.set(b.x, SEA_LEVEL + 2.15 + up, b.z);
       pointer.current.rotation.y = Math.atan2(goal.x - b.x, goal.z - b.z);
     }
 
     if (!r.active) return;
+    const at = wetNow ? b : c;
+    const base = wetNow ? SEA_LEVEL : c.y;
+    const pace = wetNow ? effort : speed / DRIVE_SPEED;
     const view = chase.current;
+    const glance = look.current;
+    // Backing up keeps the view; swinging round to follow would be dizzying.
     const swing = Math.atan2(
-      Math.sin(b.yaw - view.yaw),
-      Math.cos(b.yaw - view.yaw),
+      Math.sin(at.yaw - view.yaw),
+      Math.cos(at.yaw - view.yaw),
     );
-    view.yaw +=
-      swing * (view.settled && !reduced ? 1 - Math.exp(-3.2 * dt) : 1);
-    view.settled = true;
-    const portrait = camera.aspect < 1 ? 1.35 : 1;
-    const back = (9 + Math.max(0, effort) * 0.9) * portrait;
-    let x = b.x - Math.sin(view.yaw) * back;
-    let z = b.z - Math.cos(view.yaw) * back;
-    // Beside the sea wall, slide the camera out along it rather than through it.
-    const radius = Math.hypot(x - CITY_CENTER.x, z - CITY_CENTER.z);
-    if (radius < WALL_RADIUS + 1.3) {
-      const out = (WALL_RADIUS + 1.3) / (radius || 1);
-      x = CITY_CENTER.x + (x - CITY_CENTER.x) * out;
-      z = CITY_CENTER.z + (z - CITY_CENTER.z) * out;
+    view.yaw += swing * (view.settled && !reduced ? 1 - Math.exp(-3 * dt) : 1);
+    if (!glance.held && Math.abs(pace) > 0.15) {
+      const ease = Math.exp(-1.8 * dt);
+      glance.yaw =
+        Math.atan2(Math.sin(glance.yaw), Math.cos(glance.yaw)) * ease;
+      glance.pitch *= ease;
     }
-    camera.position.set(x, SEA_LEVEL + GROUP_Y + 4.5 * portrait + up * 0.55, z);
+    const facing = view.yaw + glance.yaw;
+    const portrait = (camera.aspect < 1 ? 1.35 : 1) * glance.zoom;
+    const back =
+      (wetNow ? 9 + Math.max(0, pace) * 0.9 : 7.6 + Math.max(0, pace) * 0.9) *
+      portrait;
+    let x = at.x - Math.sin(facing) * back;
+    let z = at.z - Math.cos(facing) * back;
+    let lift = 0;
+    if (wetNow) {
+      // Beside the sea wall, slide the camera out along it, not through it.
+      const radius = Math.hypot(x - CITY_CENTER.x, z - CITY_CENTER.z);
+      if (radius < WALL_RADIUS + 1.3) {
+        const out = (WALL_RADIUS + 1.3) / (radius || 1);
+        x = CITY_CENTER.x + (x - CITY_CENTER.x) * out;
+        z = CITY_CENTER.z + (z - CITY_CENTER.z) * out;
+      }
+    } else {
+      // Rise until nothing stands between the lens and the car.
+      const height = c.y + 4.2 * portrait * (1 + glance.pitch * 0.6);
+      for (let i = 3; i <= 16; i++) {
+        const u = i / 16;
+        const p = { x: c.x + (x - c.x) * u, z: c.z + (z - c.z) * u };
+        let top = (driveHeight(p) ?? SEA_LEVEL) + 0.9;
+        for (const block of TALL)
+          if (Math.hypot(block.x - p.x, block.z - p.z) < block.radius)
+            top = Math.max(top, block.top);
+        lift = Math.max(lift, c.y + 1 + (top - c.y - 1) / u - height);
+      }
+      lift = Math.min(lift, 9);
+    }
+    loft.current +=
+      (lift - loft.current) *
+      (view.settled ? 1 - Math.exp(-(lift > loft.current ? 11 : 2.5) * dt) : 1);
+    view.settled = true;
+    camera.position.set(
+      x,
+      base +
+        GROUP_Y +
+        (wetNow ? 4.5 : 4.2) * portrait * (1 + glance.pitch * 0.6) +
+        loft.current +
+        up * 0.55,
+      z,
+    );
+    const ahead = 3 / Math.max(1, glance.zoom);
+    pose.look.set(
+      at.x + Math.sin(facing) * ahead,
+      base + GROUP_Y + (wetNow ? 1.7 : 1.2) + up * 0.5,
+      at.z + Math.cos(facing) * ahead,
+    );
+    // Open on the whole island, then swoop down behind the car. Driving off
+    // early hurries it along rather than being ignored.
+    if (intro.current < 1) {
+      if (started)
+        intro.current = Math.min(
+          1,
+          intro.current + dt / (Math.abs(pace) > 0.05 ? 0.9 : 3.2),
+        );
+      const e = intro.current;
+      const s = e * e * (3 - 2 * e);
+      const far = camera.aspect < 1 ? 1.5 : 1;
+      camera.position.lerp(pose.at.set(6 * far, 38 * far, 34 * far), 1 - s);
+      pose.look.lerp(pose.at.set(0, 0, -16), 1 - s);
+      invalidate();
+    }
     // Squared, so a nudge barely registers and a crash really does.
     shake.current = Math.max(0, shake.current - dt * 2.1);
     if (!reduced && shake.current > 0) {
       const s = shake.current ** 2 * 0.55;
-      const t = time.current;
-      camera.position.x += Math.sin(t * 61) * s;
-      camera.position.y += Math.sin(t * 73 + 1) * s;
-      camera.position.z += Math.sin(t * 67 + 2) * s;
+      const n = time.current;
+      camera.position.x += Math.sin(n * 61) * s;
+      camera.position.y += Math.sin(n * 73 + 1) * s;
+      camera.position.z += Math.sin(n * 67 + 2) * s;
+      invalidate();
     }
-    pose.look.set(
-      b.x + Math.sin(view.yaw) * 3.2,
-      SEA_LEVEL + GROUP_Y + 1.7 + up * 0.5,
-      b.z + Math.cos(view.yaw) * 3.2,
-    );
     camera.lookAt(pose.look);
     // Lean into the turn with the boat.
-    if (!reduced) camera.rotateZ(b.rudder * effort * -0.035);
-    const wide = reduced ? 42 : 42 + Math.max(0, effort) * 11;
+    if (!reduced && wetNow) camera.rotateZ(b.rudder * effort * -0.035);
+    const wide = reduced ? 42 : 42 + Math.max(0, pace) * 9;
     const fov = camera.fov + (wide - camera.fov) * (1 - Math.exp(-6 * dt));
     if (Math.abs(fov - camera.fov) > 0.01) {
       camera.fov = fov;
@@ -919,15 +1333,7 @@ export default function VisitorBoat({
         ref={hull}
         position={[MOORING.x, SEA_LEVEL - 0.28, MOORING.z]}
         rotation={[0, MOORING.yaw, 0]}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (event.delta <= 5) board();
-        }}
-        onPointerOver={(event) => {
-          event.stopPropagation();
-          setHovered(true);
-        }}
-        onPointerOut={() => setHovered(false)}
+        visible={false}
       >
         <mesh geometry={geometry.boat} castShadow receiveShadow dispose={null}>
           <meshStandardMaterial
@@ -936,52 +1342,59 @@ export default function VisitorBoat({
             side={THREE.DoubleSide}
           />
         </mesh>
-        {/* A small boat is a small target; this is the part fingers can hit. */}
-        <mesh visible={false}>
-          <boxGeometry args={[2, 2, 3.4]} />
-        </mesh>
       </group>
-      {/* Fixed at the mooring: a label that bobs is a moving target. */}
-      {!active && (
-        <Html
-          center
-          position={[MOORING.x, SEA_LEVEL + 1.7, MOORING.z]}
-          zIndexRange={[22, 0]}
-        >
-          <button
-            type="button"
-            className="sail-invite"
-            disabled={paused || blocked}
-            onClick={board}
+      <group ref={body}>
+        <mesh geometry={geometry.car} castShadow receiveShadow dispose={null}>
+          <meshStandardMaterial vertexColors roughness={0.55} />
+        </mesh>
+        {[-0.34, 0.34].map((x) => (
+          <mesh key={x} position={[x, 0.56, 0.985]} visible={night}>
+            <circleGeometry args={[0.1, 12]} />
+            <meshBasicMaterial color="#fff3c4" toneMapped={false} />
+          </mesh>
+        ))}
+        {WHEELS.map((at, i) => (
+          <group
+            key={at.join()}
+            position={at}
+            ref={(wheel) => {
+              wheels.current[i] = wheel;
+            }}
           >
-            <Anchor size={13} aria-hidden="true" /> Take the helm
-          </button>
-        </Html>
-      )}
-      {KINDS.map((kind, k) => (
-        <instancedMesh
-          key={kind}
-          ref={(mesh) => {
-            instances.current[k] = mesh;
-          }}
-          args={[
-            geometry[kind],
-            undefined,
-            floats.current.filter((f) => f.kind === kind).length,
-          ]}
-          frustumCulled={false}
-          raycast={noRaycast}
-          castShadow
-          dispose={null}
-        >
-          <meshStandardMaterial
-            vertexColors
-            roughness={0.7}
-            emissive="#e4572e"
-            emissiveIntensity={kind === 'buoy' && night ? 0.35 : 0}
-          />
-        </instancedMesh>
-      ))}
+            <mesh geometry={geometry.wheel} castShadow dispose={null}>
+              <meshStandardMaterial vertexColors roughness={0.8} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+      <DriveWays />
+      {/* Buoys, cargo and ramps belong to the water and wait there. */}
+      <group visible={active}>
+        {KINDS.map((kind, k) => (
+          <instancedMesh
+            key={kind}
+            ref={(mesh) => {
+              instances.current[k] = mesh;
+            }}
+            args={[
+              geometry[kind],
+              undefined,
+              floats.current.filter((f) => f.kind === kind).length,
+            ]}
+            frustumCulled={false}
+            raycast={noRaycast}
+            castShadow
+            dispose={null}
+          >
+            <meshStandardMaterial
+              vertexColors
+              roughness={0.7}
+              emissive="#e4572e"
+              emissiveIntensity={kind === 'buoy' && night ? 0.35 : 0}
+            />
+          </instancedMesh>
+        ))}
+      </group>
       <mesh
         geometry={wake.geometry}
         material={wake.material}
@@ -1002,20 +1415,23 @@ export default function VisitorBoat({
           emissiveIntensity={night ? 0.03 : 0.1}
         />
       </instancedMesh>
-      {RAMPS.map((ramp) => (
-        <mesh
-          key={ramp.yaw}
-          geometry={geometry.ramp}
-          position={[ramp.x, SEA_LEVEL - 0.3, ramp.z]}
-          rotation={[0, ramp.yaw, 0]}
-          raycast={noRaycast}
-          dispose={null}
-        >
-          <meshStandardMaterial vertexColors roughness={0.75} />
-        </mesh>
-      ))}
+      <group visible={active}>
+        {RAMPS.map((ramp) => (
+          <mesh
+            key={ramp.yaw}
+            geometry={geometry.ramp}
+            position={[ramp.x, SEA_LEVEL - 0.3, ramp.z]}
+            rotation={[0, ramp.yaw, 0]}
+            raycast={noRaycast}
+            dispose={null}
+          >
+            <meshStandardMaterial vertexColors roughness={0.75} />
+          </mesh>
+        ))}
+      </group>
       <SeaScenery
-        active={active}
+        active={driving}
+        afloat={active}
         boat={boat}
         spray={spray}
         reduced={reduced}
@@ -1041,23 +1457,34 @@ export default function VisitorBoat({
           />
         </mesh>
       </group>
-      {active && (
+      {driving && (
         <Html
           fullscreen
           calculatePosition={screenCentre}
           zIndexRange={[30, 0]}
           style={{ pointerEvents: 'none' }}
         >
-          <div className="sail-hud">
-            <span ref={gateText}>Reach the first gate</span>
-            <span ref={cargoText}>Cargo knocked 0/{cargo}</span>
+          <div className={`sail-hud ${active ? '' : 'is-land'}`}>
+            {active && (
+              <>
+                <span ref={gateText}>Reach the first gate</span>
+                <span ref={cargoText}>Cargo knocked 0/{cargo}</span>
+              </>
+            )}
             <span className="sail-fuel" aria-hidden="true">
               <span ref={fuel} />
             </span>
           </div>
-          <p className="sail-hint">
-            WASD to steer · Shift to boost · H for the horn · Esc to dock
-          </p>
+          {started && (
+            <p
+              className={`sail-hint ${active ? '' : 'is-land'}`}
+              key={active ? 'sea' : 'land'}
+            >
+              {active
+                ? 'WASD to steer · Shift to boost · the striped slipway leads back ashore'
+                : 'WASD to drive · Shift to boost · Space to drift · H for the horn'}
+            </p>
+          )}
           <button
             type="button"
             className="sail-boost"
@@ -1070,14 +1497,16 @@ export default function VisitorBoat({
           >
             Boost
           </button>
-          <button
-            type="button"
-            className="sail-dock"
-            onClick={leave}
-            disabled={paused}
-          >
-            <Anchor size={15} aria-hidden="true" /> Return to harbor
-          </button>
+          {active && (
+            <button
+              type="button"
+              className="sail-dock"
+              onClick={leave}
+              disabled={paused}
+            >
+              <Anchor size={15} aria-hidden="true" /> Back on land
+            </button>
+          )}
           <output className={`sail-toast ${toast ? 'is-visible' : ''}`}>
             {toast}
           </output>

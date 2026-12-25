@@ -12,19 +12,15 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useCursor } from '@react-three/drei';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {
-  openIsland,
-  type IslandSound,
-  type Surface,
-} from '../audio/island-sound';
+import { openIsland, type IslandSound } from '../audio/island-sound';
 import { atmosphere } from './atmosphere';
-import { CITY_CENTER, CITY_STAIRS } from './city-layout';
-import { crossingHeight } from './city-solids';
+import { CITY_CENTER } from './city-layout';
 import { districts } from './districts';
 import { LAWNS } from './greenery-layout';
 import { onIslandEvent, islandState, type IslandEvent } from './island-events';
 import { GARDEN_SPOTS, harborHeight } from './island-layout';
-import { nearestDistrict, type Point } from './movement';
+import { CAR_RADIUS, driveHeight, exhibitAt } from './driving';
+import type { Point } from './movement';
 import { tint } from './SeaScenery';
 import { POOL, createSpray, stepSpray, throwBit, type Bit } from './spray';
 import { sprayPainter } from './spray-mesh';
@@ -159,34 +155,16 @@ function greenAt(p: Point) {
   }
   return Math.max(0, 1 - best / 2.5);
 }
-function surfaceAt(p: Point, green: number): Surface {
-  if (green === 1) return 'grass';
-  if (crossingHeight(p) !== undefined) return 'wood';
-  const x = p.x - CITY_CENTER.x;
-  const z = p.z - CITY_CENTER.z;
-  return CITY_STAIRS.some((s) => {
-    const along = x * Math.sin(s.angle) + z * Math.cos(s.angle);
-    const across = x * Math.cos(s.angle) - z * Math.sin(s.angle);
-    return along > s.inner && along < s.outer && Math.abs(across) < s.width / 2;
-  })
-    ? 'wood'
-    : 'stone';
-}
-
 const PARTY = [0xffb020, 0xe8401c, 0xfff3d6, 0x16a5ad, 0xee7f91];
 
 export function IslandPlay({
   player,
-  autonomous,
-  target,
   away,
   paused,
   reduced,
   lowPower,
 }: {
   player: RefObject<Point>;
-  autonomous: RefObject<boolean>;
-  target: Point | null;
   /** Sailing or riding the lift: the island goes quiet and nobody is walking. */
   away: boolean;
   paused: boolean;
@@ -203,7 +181,7 @@ export function IslandPlay({
   const last = useRef({
     x: player.current.x,
     z: player.current.z,
-    stride: 0,
+
     near: '',
   });
   const later = useRef<{ wait: number; run: () => void }[]>([]);
@@ -480,26 +458,6 @@ export function IslandPlay({
     });
   }, [paused, away, burst, scatter, party, invalidate]);
 
-  // Clicking the ground answers where it was clicked, before anyone walks there.
-  useEffect(() => {
-    if (!target) return;
-    sound.current?.pop();
-    const y = harborHeight(target);
-    scatter(14, { x: target.x, y, z: target.z }, (i) => {
-      const a = (i / 14) * Math.PI * 2;
-      return {
-        y: y + 0.12,
-        vx: Math.sin(a) * 1.3,
-        vz: Math.cos(a) * 1.3,
-        vy: 0.5,
-        fall: 0.2,
-        life: 0.45,
-        size: 0.03,
-        color: 0xf5bc79,
-      };
-    });
-  }, [target, scatter]);
-
   const pose = useMemo(
     () => ({
       m: new THREE.Matrix4(),
@@ -569,13 +527,12 @@ export function IslandPlay({
     const dt = Math.min(delta, 0.05);
     const p = player.current;
     const l = last.current;
-    const y = harborHeight(p);
+    const y = driveHeight(p) ?? 0;
     let [dx, dz] = [p.x - l.x, p.z - l.z];
     // The lift, the boat and a reset move the visitor without walking.
-    if (away || Math.hypot(dx, dz) > 0.6) dx = dz = 0;
+    if (away || Math.hypot(dx, dz) > 1) dx = dz = 0;
     l.x = p.x;
     l.z = p.z;
-    const pace = Math.hypot(dx, dz);
     const green = greenAt(p);
     if (away) {
       atmosphere.walker.value.y = -99;
@@ -596,31 +553,7 @@ export function IslandPlay({
         },
         dt,
       );
-      l.stride += pace;
-      if (l.stride > 0.62) {
-        l.stride = 0;
-        const surface = surfaceAt(p, green);
-        if (!autonomous.current) sound.current?.step(surface);
-        const back = {
-          x: p.x - (dx / (pace || 1)) * 0.12,
-          y,
-          z: p.z - (dz / (pace || 1)) * 0.12,
-        };
-        const night = atmosphere.night.value > 0.5;
-        if (surface === 'grass')
-          burst(back, 6, night ? [0x3f6b45] : [0x9dbb4e, 0x7da04a], 0.7, 1.5, {
-            plank: true,
-            size: 0.02,
-            life: 0.5,
-          });
-        else
-          burst(back, 5, dusty(), 0.45, 0.5, {
-            fall: 0.12,
-            size: 0.05,
-            life: 0.55,
-          });
-      }
-      const near = autonomous.current ? null : nearestDistrict(p);
+      const near = exhibitAt({ x: p.x, y, z: p.z });
       if ((near?.id ?? '') !== l.near) {
         l.near = near?.id ?? '';
         if (near) {
@@ -650,7 +583,14 @@ export function IslandPlay({
       toys,
       away
         ? null
-        : { x: p.x, y, z: p.z, vx: dt ? dx / dt : 0, vz: dt ? dz / dt : 0 },
+        : {
+            x: p.x,
+            y,
+            z: p.z,
+            vx: dt ? dx / dt : 0,
+            vz: dt ? dz / dt : 0,
+            reach: CAR_RADIUS,
+          },
       dt,
       (event, toy, force) => {
         const at = { x: toy.x, y: toy.y, z: toy.z };

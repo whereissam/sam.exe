@@ -4,7 +4,7 @@ import SummitView from './SummitView';
 import DayNightSky from './DayNightSky';
 import { WorldLight } from './WorldLight';
 import { IslandPlay } from './IslandPlay';
-import VisitorBoat from './VisitorBoat';
+import Vehicle from './Vehicle';
 import { createSailRide, type SailRide } from './sailing';
 import type { Pose } from './harbor-fleet';
 import { createSummitRide, type SummitRide } from './summit-lift';
@@ -40,7 +40,7 @@ import Companions, {
 } from './Companions';
 
 import type { WorldLoadProgress } from './WorldLoader';
-import { walkable, SPAWN, type Point } from './movement';
+import { SPAWN, type Point } from './movement';
 import {
   clampLevel,
   fittedZoom,
@@ -330,10 +330,10 @@ type ZoomCommand = { direction: number; sequence: number };
 /** Close enough to read a face, a footprint and a skittle. */
 const WALKING_LEVEL = 5;
 function CameraControls({
+  riding,
   firstPerson,
   summitRide,
   sailRide,
-  walkSequence,
   reset,
   paused,
   benchmarking,
@@ -342,10 +342,10 @@ function CameraControls({
   playerPosition,
   autonomous,
 }: {
+  riding: boolean;
   firstPerson: boolean;
   summitRide: React.RefObject<SummitRide>;
   sailRide: React.RefObject<SailRide>;
-  walkSequence: number;
   reset: number;
   paused: boolean;
   benchmarking: boolean;
@@ -473,13 +473,10 @@ function CameraControls({
     choseZoom.current = true;
     applyZoom(level.current + (zoomCommand.direction > 0 ? 1 : -1));
   }, [zoomCommand, applyZoom]);
+  // The lift is watched from outside the car, near enough to see who is on it.
   useEffect(() => {
-    if (!walkSequence) return;
-    // A deliberate destination click enters a readable walking view.
-    applyZoom(Math.max(level.current, WALKING_LEVEL));
-    zoomFocus.current = 'player';
-    following.current = true;
-  }, [walkSequence, applyZoom]);
+    if (riding) applyZoom(WALKING_LEVEL);
+  }, [riding, applyZoom]);
   /** Wheel and pinch step through the same ladder, so zoom never lands between
    *  levels. OrbitControls' own continuous zoom stays off for that reason. */
   useEffect(() => {
@@ -681,13 +678,10 @@ export default function World({
   onPassport,
   onEnterRoom,
   onSail,
-  sailRequest,
   visitedCount,
   touch,
 }: {
   onSail: (sailing: boolean) => void;
-  /** Increments when a control outside the canvas asks for the helm. */
-  sailRequest: number;
   onReady?: () => void;
   onProgress?: (progress: WorldLoadProgress) => void;
   roaming?: boolean;
@@ -716,8 +710,6 @@ export default function World({
   visitedCount: number;
   touch: boolean;
 }) {
-  const [target, setTarget] = useState<Point | null>(null);
-  const [walkSequence, setWalkSequence] = useState(0);
   const playerPosition = useRef<Point>({ ...SPAWN });
   const autonomous = useRef(false);
   const manualMovement = useRef(false);
@@ -729,12 +721,10 @@ export default function World({
   const sailRide=useRef<SailRide>(createSailRide());
   const traffic=useRef<Pose[]>([]);
   const [sailing,setSailing]=useState(false);
+  const [shown,setShown]=useState(false);
   const away=riding||sailing;
   const setSummitView=useCallback((enabled:boolean)=>{summitRide.current.firstPerson=enabled;setViewStatus({reset,enabled});},[reset]);
   useEffect(()=>{summitRide.current=createSummitRide();},[reset]);
-  useEffect(() => {
-    setTarget(null);
-  }, [reset, paused]);
   return (
     <Canvas
       fallback={<CanvasFallback onReady={onReady} />}
@@ -742,7 +732,7 @@ export default function World({
       frameloop={
         paused
           ? 'never'
-          : (lowPower || reduced) && !moving && !target && !away
+          : (lowPower || reduced) && !moving && !away
             ? 'demand'
             : 'always'
       }
@@ -763,7 +753,7 @@ export default function World({
       <DayNightSky night={night}/>
       <WorldLight night={night} still={reduced || (lowPower && !sailing)} shadows={!lowPower} />
       <Suspense fallback={null}>
-        <SceneReady onReady={onReady} onProgress={onProgress} />
+        <SceneReady onReady={()=>{setShown(true);onReady?.();}} onProgress={onProgress} />
         <ReducedMotion.Provider value={reduced || lowPower}>
           <group position={[0, -0.8, 0]}>
             <Harbor
@@ -772,12 +762,6 @@ export default function World({
               reduced={reduced || lowPower}
               lowPower={lowPower}
               traffic={traffic}
-              onWalk={(point) => {
-                if (!away && walkable(point)) {
-                  setTarget(point);
-                  setWalkSequence(value => value + 1);
-                }
-              }}
             />
             <IslandGarden
               paused={paused}
@@ -793,36 +777,33 @@ export default function World({
                 night={night}
               />
             ))}
-            <SummitLift key={reset} onView={setSummitView} ride={summitRide} player={playerPosition} autonomous={autonomous} character={character} paused={paused} onActive={active=>{setLiftStatus({reset,active});setTarget(null);keys.current.clear();if(active)onNear(null);}}/>
+            <SummitLift key={reset} onView={setSummitView} ride={summitRide} player={playerPosition} autonomous={autonomous} character={character} paused={paused} onActive={active=>{setLiftStatus({reset,active});keys.current.clear();if(active)onNear(null);}}/>
             <IslandPlay
               key={`play-${reset}`}
               player={playerPosition}
-              autonomous={autonomous}
-              target={target}
               away={away}
               paused={paused}
               reduced={reduced}
               lowPower={lowPower}
             />
-            <VisitorBoat
-              key={`boat-${reset}`}
+            <Vehicle
+              key={`vehicle-${reset}`}
               ride={sailRide}
               traffic={traffic}
-              player={playerPosition}
               character={character}
               keys={keys}
-              request={sailRequest}
+              zoomCommand={zoomCommand}
+              started={shown}
               paused={paused}
               blocked={riding}
               reduced={reduced}
               night={night}
-              onActive={(active) => {
-                setSailing(active);
-                onSail(active);
-                setTarget(null);
-                keys.current.clear();
-                if (active) onNear(null);
+              moving={manualMovement}
+              onAfloat={(afloat) => {
+                setSailing(afloat);
+                onSail(afloat);
               }}
+              onNear={onNear}
             />
             <Companions
               summitRide={summitRide}
@@ -837,8 +818,8 @@ export default function World({
               paused={paused}
               onNear={onNear}
               reset={reset}
-              target={target}
-              onArrive={() => setTarget(null)}
+              target={null}
+              onArrive={() => {}}
               positionRef={playerPosition}
               reduced={reduced}
               onSwitch={c=>{if(!away)onSwitch(c);}}
@@ -874,13 +855,6 @@ export default function World({
                 onPulse={onPulse}
               />
             </group>
-            {target && (
-              <Ring
-                position={[target.x, harborHeight(target) + 0.13, target.z]}
-                radius={0.2}
-                color="#f5bc79"
-              />
-            )}
             {!lowPower && (
               <Sparkles
                 count={35}
@@ -896,10 +870,10 @@ export default function World({
       </Suspense>
       {firstPerson&&<SummitView ride={summitRide} paused={paused} onExit={()=>setSummitView(false)} onReturn={()=>{setSummitView(false);summitRide.current.returning=true;}}/>}
       <CameraControls
-        firstPerson={firstPerson || sailing}
+        riding={riding}
+        firstPerson={firstPerson || !riding}
         summitRide={summitRide}
         sailRide={sailRide}
-        walkSequence={walkSequence}
         reset={reset}
         paused={paused}
         benchmarking={benchmarking}
