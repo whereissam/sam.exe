@@ -1,4 +1,4 @@
-import { CITY_RAILS } from './city-layout';
+import { CITY_SOLIDS } from './city-solids';
 import { boxCorners } from './solid-box';
 import { harborWaypoints } from './island-layout';
 import { clearSegment, walkable, obstacleClearance, collisionObstacles, type Point } from './movement';
@@ -12,7 +12,7 @@ function islandGraph(seating = false) {
   // A circumscribed polygon leaves clearance even along adjacent straight edges.
   const points = [
     ...harborWaypoints,
-    ...CITY_RAILS.flatMap(box => boxCorners(box, .26)),
+    ...CITY_SOLIDS.flatMap(box => boxCorners(box, .26)),
     ...collisionObstacles(seating).flatMap((d) =>
       Array.from({ length: 12 }, (_, i) => {
         const angle = (i * Math.PI * 2) / 12,

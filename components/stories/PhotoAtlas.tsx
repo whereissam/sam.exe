@@ -1,4 +1,5 @@
 'use client';
+import { RoomPortal, RailwayDiorama } from '@/components/world/RoomPortal';
 import { useRouter } from 'next/navigation';
 import { SoundToggle } from '../audio/SoundToggle';
 import { playSound } from '../audio/sound';
@@ -531,11 +532,11 @@ export default function PhotoAtlas({
     () =>
       country
         ? []
-        : countries.map((c) => ({
+        : [{ x: 0, z: 4.6, radius: 1.1 }, ...countries.map((c) => ({
             x: c.position.x,
             z: c.position.z - 0.4,
             radius: 0.55,
-          })),
+          }))],
     [country],
   );
   function walkTo(point: Point, toCountry?: AtlasCountry) {
@@ -870,6 +871,9 @@ export default function PhotoAtlas({
                   />
                 </>
               )}
+              {!country && <RoomPortal to="elsewhere" action="Take the journey" at={[0, 0, 4.6]} scale={.85} labelAt={[0, 1.3, 0]}>
+                <RailwayDiorama />
+              </RoomPortal>}
               {!country && <AtlasDestinations />}
               <AtlasPortal
                 point={{ x: country ? photoX(0, country.photos.length) - 1.5 : -3.2, z: country ? 3.4 : 3.2 }}

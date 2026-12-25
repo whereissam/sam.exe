@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { test, expect } from 'bun:test';
 import assert from 'node:assert/strict';
 import {
   Rest,
@@ -206,4 +206,15 @@ test('afternoon tea ends at five, including six in the evening', () => {
   assert.equal(routineAtHour(16), 'tea');
   assert.equal(routineAtHour(17), 'wander');
   assert.equal(routineAtHour(18), 'wander');
+});
+
+test('automatic lighting shows the sun in the morning and moon after dusk and at midnight', async () => {
+  const { isNightLightingHour } = await import('./daily-routine');
+  expect(isNightLightingHour(0)).toBe(true);
+  expect(isNightLightingHour(6)).toBe(true);
+  expect(isNightLightingHour(7)).toBe(false);
+  expect(isNightLightingHour(12)).toBe(false);
+  expect(isNightLightingHour(18)).toBe(false);
+  expect(isNightLightingHour(19)).toBe(true);
+  expect(isNightLightingHour(23)).toBe(true);
 });

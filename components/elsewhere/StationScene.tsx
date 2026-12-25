@@ -1,5 +1,9 @@
 'use client';
 /* oxlint-disable react/react-compiler -- Animation mutates Three objects, while React owns discrete journey state. */
+import CityLandmark from './CityLandmark';
+import IslandLanding from './IslandLanding';
+import { Luggage } from '@/components/world/RoomDoors';
+import { RoomPortal, ContactSheetCabinet } from '@/components/world/RoomPortal';
 import { Suspense, useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import { useState } from 'react';
 import { TravelTicket } from './TravelTicket';
@@ -182,71 +186,6 @@ function Bench({ at }: { at: Vec }) {
           ))}
         </group>
       ))}
-    </group>
-  );
-}
-function CityModel({ city }: { city: string }) {
-  return (
-    <group position={[0, 0.2, -4.6]} scale={1.2}>
-      <Block at={[0, 0, 0]} size={[3.4, 0.12, 1.7]} color="#c3b48d" />
-      {city === 'Berlin' ? (
-        <>
-          {[-1.2, -0.72, -0.24, 0.24, 0.72, 1.2].map((x) => (
-            <Block
-              key={x}
-              at={[x, 0.66, 0]}
-              size={[0.2, 1.2, 0.48]}
-              color="#dfd2b4"
-            />
-          ))}
-          <Block at={[0, 1.32, 0]} size={[3.1, 0.22, 0.7]} color="#d7c69e" />
-          <Block at={[0, 1.55, 0]} size={[1.5, 0.24, 0.6]} color="#889f8d" />
-        </>
-      ) : city === 'Tokyo' ? (
-        <>
-          {[-1, 1].map((x) => (
-            <Block
-              key={x}
-              at={[x, 0.9, 0]}
-              size={[0.16, 1.8, 0.18]}
-              color="#ac6753"
-            />
-          ))}
-          <Block at={[0, 1.45, 0]} size={[2.5, 0.12, 0.16]} color="#ac6753" />
-          <Block at={[0, 1.85, 0]} size={[3, 0.15, 0.3]} color="#4d675e" />
-          <Block at={[0, 1.65, 0]} size={[2.7, 0.1, 0.22]} color="#c48e69" />
-        </>
-      ) : (
-        <>
-          {[-1, 0, 1].map((x, i) => (
-            <group key={x}>
-              <Block
-                at={[x, (i === 1 ? 2 : 1) / 2, 0]}
-                size={[0.65, i === 1 ? 2 : 1, 0.65]}
-                color={i === 1 ? '#789e92' : '#c1baa0'}
-              />
-              {Array.from({ length: i === 1 ? 6 : 3 }, (_, j) => (
-                <Block
-                  key={j}
-                  at={[x, 0.3 + j * 0.27, 0.34]}
-                  size={[0.5, 0.07, 0.02]}
-                  color="#e7d6ad"
-                />
-              ))}
-            </group>
-          ))}
-          <Block at={[0, 2.25, 0]} size={[0.08, 0.5, 0.08]} color="#bca878" />
-          {city === 'Taipei' &&
-            [0, 1, 2, 3, 4].map((i) => (
-              <Block
-                key={i}
-                at={[0, 0.6 + i * 0.3, 0]}
-                size={[0.8, 0.08, 0.8]}
-                color="#6b8c80"
-              />
-            ))}
-        </>
-      )}
     </group>
   );
 }
@@ -657,7 +596,27 @@ function World(props: Props) {
     nearest = useRef<Action | null>(null),
     elapsed = useRef(0),
     arrived = useRef(false);
-  const { camera, size, invalidate } = useThree();
+  const { camera, size, invalidate, gl } = useThree();
+  const eyeLook=useRef({yaw:Math.PI,pitch:-.04});
+  useEffect(()=>{eyeLook.current={yaw:Math.PI,pitch:-.04};},[props.cameraReset,trip.area,trip.city]);
+  useEffect(()=>{
+    if(!props.firstPerson)return;
+    const canvas=gl.domElement;
+    let pointer:number|null=null,x=0,y=0,travel=0,dragged=false;
+    const down=(e:PointerEvent)=>{if(!e.isPrimary||e.button!==0)return;pointer=e.pointerId;x=e.clientX;y=e.clientY;travel=0;dragged=false;};
+    const move=(e:PointerEvent)=>{
+      if(e.pointerId!==pointer)return;
+      const dx=e.clientX-x,dy=e.clientY-y;travel+=Math.hypot(dx,dy);x=e.clientX;y=e.clientY;
+      if(travel<5)return;dragged=true;
+      eyeLook.current.yaw-=dx*.005;
+      eyeLook.current.pitch=Math.max(-1.3,Math.min(1.3,eyeLook.current.pitch+dy*.005));
+      invalidate();
+    };
+    const up=()=>{pointer=null;};
+    const click=(e:MouseEvent)=>{if(dragged){e.stopImmediatePropagation();dragged=false;}};
+    canvas.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);canvas.addEventListener('click',click,true);
+    return()=>{canvas.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);canvas.removeEventListener('click',click,true);};
+  },[props.firstPerson,gl,invalidate]);
   useEffect(() => {
     itinerary.current = [];
     operation.current = null;
@@ -952,9 +911,12 @@ function World(props: Props) {
       if (dx || dz) {
         const length = Math.hypot(dx, dz),
           step = delta * 2.6;
+        const yaw=eyeLook.current.yaw;
+        const localX=props.firstPerson?-Math.cos(yaw)*dx-Math.sin(yaw)*dz:dx;
+        const localZ=props.firstPerson?Math.sin(yaw)*dx-Math.cos(yaw)*dz:dz;
         const next = {
-          x: p.x + (dx / length) * step,
-          z: p.z + (dz / length) * step,
+          x: p.x + (localX / length) * step,
+          z: p.z + (localZ / length) * step,
         };
         if (walkable(trip.area, { x: next.x, z: p.z })) p.x = next.x;
         if (walkable(trip.area, { x: p.x, z: next.z })) p.z = next.z;
@@ -1286,29 +1248,14 @@ function World(props: Props) {
     if (result.progress > 0 && result.progress < 1) moving = true;
     const worldPosition = actor.current?.position ?? p;
     if (props.firstPerson && actor.current) {
-      // Eye-level camera uses the same heading as the actual traveller.
-      const heading = actor.current.rotation.y;
-      camera.position
-        .copy(worldPosition)
-        .add(
-          new THREE.Vector3(
-            -Math.sin(heading) * 0.22,
-            1.4,
-            -Math.cos(heading) * 0.22,
-          ),
-        );
-      if (activeOperation === 'ticket' || activeOperation === 'bag') {
-        const focus =
-          activeOperation === 'ticket'
-            ? new THREE.Vector3(1, 0.85, -1.6)
-            : new THREE.Vector3(-4.65, 1.15, -2.4);
-        camera.lookAt(focus);
-      } else
-        camera.lookAt(
-          camera.position.x + Math.sin(heading) * 5,
-          camera.position.y - 0.18,
-          camera.position.z + Math.cos(heading) * 5,
-        );
+      const heading=(trip.phase==='riding'?-travelAngle.current:platformYaw)+eyeLook.current.yaw;
+      const pitch=eyeLook.current.pitch;
+      camera.position.copy(worldPosition).add(new THREE.Vector3(0,1.4,0));
+      camera.lookAt(
+        camera.position.x+Math.sin(heading)*Math.cos(pitch),
+        camera.position.y+Math.sin(pitch),
+        camera.position.z+Math.cos(heading)*Math.cos(pitch),
+      );
       if (moving) invalidate();
       return;
     }
@@ -1358,7 +1305,11 @@ function World(props: Props) {
         }}
       >
         <Platform x={0} count={count} />
+        <RoomPortal to="atlas" action="Step into the photographs" at={[3.1, 0, .55]} rotation={[0, .18, 0]} scale={.75} labelAt={[0, 2.15, 0]}>
+          <ContactSheetCabinet />
+        </RoomPortal>
         <Depot />
+        <IslandLanding player={position} active={trip.area==='station'}/>
         <Billboard position={[0, 4.6, -3.3]}>
           <Sign
             text="ELSEWHERE · HOME"
@@ -1433,6 +1384,7 @@ function World(props: Props) {
         </group>
       </group>
       <Bench at={[4, 0, -1.4]} />
+      <group position={[4.8, 0, -.5]} scale={.8}><Luggage current="elsewhere" /></group>
       <Sign
         text="ELSEWHERE STATION"
         at={[0, 0.065, -3.7]}
@@ -1469,16 +1421,19 @@ function World(props: Props) {
                 city={journey.city}
                 selected={trip.city === cityIndex}
               />
-              <Billboard position={[0, 4.6, -3.3]}>
+              <group position={[0, .9, -3.8]}>
+                <Block at={[0,0,-.04]} size={[1.94,.38,.08]} color="#3e5b50"/>
+                {[-.72,.72].map(x=><Block key={x} at={[x,-.45,-.04]} size={[.055,.9,.06]} color="#8c7957"/>)}
                 <Sign
                   text={`${trip.city === cityIndex ? '→ ' : ''}${journey.city.toUpperCase()}`}
                   at={[0, 0, 0]}
-                  width={3.4}
-                  height={0.48}
+                  width={1.8}
+                  height={0.3}
                   dark={trip.city === cityIndex}
                 />
-              </Billboard>
-              <CityModel city={journey.city} />
+              </group>
+              <CityLandmark city={journey.city} />
+              <IslandLanding player={position} origin={origin('city')} active={active}/>
               <group {...cityAction('postcard')}>
                 <Block
                   at={[-3, 0.75, -2.8]}

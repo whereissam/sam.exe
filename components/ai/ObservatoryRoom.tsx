@@ -1,5 +1,6 @@
 'use client';
 /* oxlint-disable react/react-compiler -- Frame callbacks update Three.js instances, not React state. */
+import { RoomPortal, RobotTransferDock, NetworkTerminal } from '@/components/world/RoomPortal';
 import {
   Suspense,
   useEffect,
@@ -399,6 +400,12 @@ export default function ObservatoryRoom(props: Props) {
         gl={{ antialias: true, powerPreference: 'low-power' }}
       >
         <color attach="background" args={['#c5d1c7']} />
+        <RoomPortal to="robot-lab" action="Give the agent a body" at={[4.45, 0, 1.2]} rotation={[0, -.25, 0]} scale={.72} labelAt={[0, 2.3, 0]}>
+          <RobotTransferDock />
+        </RoomPortal>
+        <RoomPortal to="blockchain" action="See how machines agree" at={[4.5, 0, -1.7]} rotation={[0, -.3, 0]} scale={.7}>
+          <NetworkTerminal label="TRUST LINK" />
+        </RoomPortal>
         <WorkshopLandscape />
         <ambientLight intensity={1.8} />
         <directionalLight

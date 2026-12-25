@@ -1,0 +1,150 @@
+/* Lives outside individual canvas/room stacking contexts, including loading states. */
+.room-compass {
+  position: fixed;
+  z-index: 60;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 5px;
+  border: 1px solid #ede3c533;
+  border-radius: 5px;
+  background: #30473deb;
+  color: #f0e6ce;
+  font:
+    12px/1.4 var(--font-sans),
+    sans-serif;
+}
+.room-compass a,
+.room-compass summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.room-compass a:hover,
+.room-compass summary:hover {
+  background: #ede3c514;
+}
+.room-compass :focus-visible {
+  outline: 2px solid #edca7e;
+  outline-offset: 1px;
+}
+.room-compass summary {
+  list-style: none;
+}
+.room-compass summary::-webkit-details-marker {
+  display: none;
+}
+.room-compass-destinations {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 240px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+  padding: 8px;
+  border-radius: 5px;
+  background: #30473df5;
+  border: 1px solid #ede3c533;
+}
+.room-compass-caption {
+  display: block;
+  padding: 8px 10px;
+  color: #c4c7b5;
+  font-size: 11px;
+}
+.room-compass-destinations a {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+/* Leave the bottom-left corner available to the shared exit on small screens. */
+body:has(.room-compass) .room-touch-pad {
+  bottom: 76px;
+}
+body:has(.room-compass) .chain-hud {
+  bottom: 78px;
+}
+
+.room-compass .room-route {
+  padding: 10px;
+  gap: 16px;
+  align-items: center;
+  border-bottom: 1px solid #ede3c51c;
+}
+.room-route > span {
+  display: grid;
+  gap: 3px;
+}
+.room-route small {
+  color: #c9b386;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.room-route strong {
+  font-size: 11px;
+  font-weight: 500;
+}
+.room-route em {
+  color: #c3cbbd;
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0;
+}
+.room-compass .room-all-places > summary {
+  min-height: 36px;
+  font-size: 10px;
+  color: #c3cbbd;
+}
+body button.room-portal-action {
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  max-width: 220px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 3px;
+  background: #30473df0;
+  color: #f0e6ce;
+  font:
+    12px/1.4 var(--font-sans),
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+.room-portal-action small {
+  color: #dac494;
+  font-size: 9px;
+  letter-spacing: 0.07em;
+}
+.room-portal-action.is-visible,
+.room-portal-action:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.room-portal-action:focus-visible {
+  outline: 2px solid #edca7e;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-portal-action {
+    transition: none;
+  }
+}
+/* Station navigation lives on the platform; retain a keyboard-accessible fallback. */
+.room-compass-scene-first:not(:focus-within) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }

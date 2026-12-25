@@ -2,6 +2,21 @@
 
 Updated: 2026-09-11. Unchecked items are pending; optional ideas are not launch requirements.
 
+## Visual richness pass — benchmark: Bruno Simon's folio (2026-12-23)
+
+The island read as a clean but bare model next to [bruno-simon.com](https://bruno-simon.com): strong ambient light flattened it, planting was sparse, water had no shoreline, and the opening view cost 3,542 draw calls.
+
+Done 2026-12-23 on `feat/island-visuals`:
+
+- [x] Merge the static city meshes ([static-batch.ts](../components/world/static-batch.ts)). Opening view at 1440×900: 3,542 → 1,210 draw calls, including the new planting; hidden originals still take clicks.
+- [x] Rework the sun, sky fill and shadow coverage, ease between day and night, and warm the palette ([WorldLight.tsx](../components/world/WorldLight.tsx)).
+- [x] Add swaying trees, lawns, grass and drifting petals ([Greenery.tsx](../components/world/Greenery.tsx)). Tree trunks stand only inside existing collision circles, so walking routes are unchanged.
+- [x] Add shoreline foam and a turquoise shelf ([OceanBackdrop.tsx](../components/world/OceanBackdrop.tsx)), and wall lanterns with door-light pools at night ([Lanterns.tsx](../components/world/Lanterns.tsx)).
+- [x] Render phones at up to 1.5× with antialiasing instead of a pixelated 1×.
+- [x] Layer the sailing so every action answers in several ways at once (2026-12-24, `feat/island-visuals`): engine, water, wind and impact sound ([sea-sound.ts](../components/audio/sea-sound.ts)); spray, splinters and confetti ([spray.ts](../components/world/spray.ts)); boost, ramps, smashable crates and camera shake ([VisitorBoat.tsx](../components/world/VisitorBoat.tsx)); islets, lighthouses, clouds, gulls and dolphins ([SeaScenery.tsx](../components/world/SeaScenery.tsx)). Levels were measured, not judged by ear.
+- [x] Give the island on foot the same layering as the boat (2026-12-25, `feat/island-visuals`): ambience by place and hour with footsteps by surface ([island-sound.ts](../components/audio/island-sound.ts)); a skittles lane, beach balls and flowerpots to kick or click ([toys.ts](../components/world/toys.ts)); dust, parting grass and an effect for every landmark and gesture ([IslandPlay.tsx](../components/world/IslandPlay.tsx)). Every landmark and gesture was then triggered by a real click or key and looked at; the beacon and a tree moved so the beacon and koi pond are no longer hidden. Keyboard walking now moves the camera in, unless the visitor has chosen a zoom. Levels were measured, not judged by ear.
+- [ ] Check frame rate and battery on a real phone; only an emulated viewport on a Mac was measured.
+
 ## Completed checklist pass — 2026-09-11
 
 Browser evidence and limitations: [checklist review](../reports/checklist-review-2026-09-11.md).
@@ -162,7 +177,8 @@ The controls now live on the island rather than in a corner button bar: click th
 - [ ] Check reset, tap-to-walk cancellation, and loading/error fallbacks for both avatars.
 - [ ] If more natural movement is needed, add elbow/knee articulation or a skinned rig with animation clips.
 - [ ] Optional: add a visitor-triggered greeting, photo pose, or high-five.
-- [ ] Optional: decide whether to add a drivable vehicle. A car and vehicle physics are **not implemented**; the current experience uses walking characters.
+- [x] Add a drivable vehicle: a small boat visitors steer around the island (2026-12-24, `feat/island-visuals`). Handling, collisions with the wall, piers and fleet, knockable cargo and an eight-gate timed lap live in `components/world/sailing.ts`; the boat, chase camera and HUD in `VisitorBoat.tsx`. Board from the moored boat, the island menu or `B`; Esc docks.
+- [ ] Sail the boat on a real phone and check frame rate and thumb controls (only checked in phone emulation so far).
 
 Sources: [Blender guide](../assets/blender/README.md), [character generator](../scripts/blender/couple.py), [runtime controls](../components/world/Companions.tsx), [daily routine and rest timer](../components/world/daily-routine.ts), [zoom ladder](../components/world/camera-zoom.ts).
 
@@ -217,4 +233,4 @@ Sources: [passport UI](../components/stories/Passport.tsx), [stored-data schema]
 3. Replace demo photos and journals.
 4. Test real phones and fix the issues found.
 5. Finish contact details and publish.
-6. Add optional vehicle, achievements, or visitor-sync features based on feedback.
+6. Add optional achievements, or visitor-sync features based on feedback.

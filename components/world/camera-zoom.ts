@@ -12,11 +12,10 @@ export const ZOOM_MAX = 340;
 export const WHEEL_PER_LEVEL = 120;
 export const PINCH_PER_LEVEL = 1.22;
 
-/** The zoom that frames the whole island, reserving room for the chrome above
- *  and below it. Shared with the tests so the ladder is never measured against
+/** The zoom that frames the whole island, leaving a small edge around the skyline. Shared with the tests so the ladder is never measured against
  *  a formula the scene has since moved on from. */
 export function fittedZoom(width: number, height: number) {
-  const reserved = Math.min(160, height * 0.2);
+  const reserved = Math.min(80, height * 0.1);
   return Math.max(4, Math.min(width / 60, (height - reserved) / 48, 75));
 }
 

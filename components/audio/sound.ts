@@ -88,6 +88,12 @@ export function mountSound() {
     lastPlayed.clear();
   };
 }
+/** The running mixer, for richer sound than one-shot notes; null while silent. */
+export function soundOutput() {
+  return enabled && context?.state === 'running' && master && !document.hidden
+    ? { context, master }
+    : null;
+}
 export function playSound(sound: Sound) {
   if (
     !enabled ||

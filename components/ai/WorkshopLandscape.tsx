@@ -1,4 +1,5 @@
 'use client';
+import { Passage } from '@/components/world/RoomDoors';
 import { RoundedBox } from '@react-three/drei';
 type Vec = [number, number, number];
 function Part({ at, size, color }: { at: Vec; size: Vec; color: string }) {
@@ -26,14 +27,18 @@ export default function WorkshopLandscape() {
         <planeGeometry args={[1000, 1000]} />
         <shadowMaterial transparent opacity={0.16} depthWrite={false} />
       </mesh>
-      {[0, 1, 2].map((i) => (
-        <Part
-          key={i}
-          at={[0, -0.48 + i * 0.12, 6.8 - i * 0.35]}
-          size={[2.4 - i * 0.15, 0.15, 0.6]}
-          color={['#9e9b87', '#b6ac92', '#c3b79a'][i]}
-        />
-      ))}
+      <group position={[0, 0, 6.4]}>
+        <Passage href="/" label="Down the steps · return to island">
+          {[0, 1, 2].map((i) => (
+            <Part
+              key={i}
+              at={[0, -0.48 + i * 0.12, 0.4 - i * 0.35]}
+              size={[2.4 - i * 0.15, 0.15, 0.6]}
+              color={['#9e9b87', '#b6ac92', '#c3b79a'][i]}
+            />
+          ))}
+        </Passage>
+      </group>
       <mesh position={[0, -0.48, 0]}>
         <cylinderGeometry args={[6.3, 6.5, 0.18, 80]} />
         <meshStandardMaterial color="#8a978a" roughness={0.8} />

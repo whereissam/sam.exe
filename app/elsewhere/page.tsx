@@ -58,7 +58,7 @@ export default function ElsewherePage() {
       city: number | 'home';
       sequence: number;
     } | null>(null),
-    [firstPerson, setFirstPerson] = useState(false),
+    [firstPerson, setFirstPerson] = useState(true),
     [cancelJourney, setCancelJourney] = useState(0),
     [progress, setProgress] = useState(0),
     [reset, setReset] = useState(0);
@@ -108,9 +108,8 @@ export default function ElsewherePage() {
         : null;
   const missing = available ? prerequisite(trip, available) : null;
   return (
-    <main className="station-page" data-menu-open={menuOpen}>
+    <main className="station-page" data-menu-open={menuOpen} data-context-action={!!available || autoJourney || trip.phase==='riding'}>
       <nav className="station-nav">
-        <Link href="/">← Island</Link>
         <span>ELSEWHERE STATION · 一段親手完成的旅程</span>
         <button
           className="station-menu-toggle"
@@ -136,13 +135,13 @@ export default function ElsewherePage() {
             setMenuOpen(false);
           }}
         >
-          {firstPerson ? '第三視角' : '第一視角'}
+          {firstPerson ? '外部視角' : '第一人稱'}
         </button>
         <button
           className="station-menu-action"
           onClick={() => {
             setMenuOpen(false);
-            setFirstPerson(false);
+            setFirstPerson(true);
             setOverview(false);
             setCameraReset((v) => v + 1);
           }}
@@ -165,7 +164,7 @@ export default function ElsewherePage() {
           onClick={() => {
             setCityPicker(false);
             setMenuOpen(false);
-            setFirstPerson(false);
+            setFirstPerson(true);
             setTravelRequest(null);
             setTrip(initialTrip());
             setNearby(null);
@@ -178,6 +177,7 @@ export default function ElsewherePage() {
           重新開始
         </button>
       </nav>
+      {firstPerson&&<p className="station-eye-hint">拖曳環顧 · WASD 或點地面走路 · 點場景物件互動</p>}
       <section className="station-world" aria-label="可步行探索的旅行車站">
         <Boundary>
           <Suspense
@@ -208,25 +208,6 @@ export default function ElsewherePage() {
             />
           </Suspense>
         </Boundary>
-        <div className="station-scene-tools">
-          <button
-            aria-expanded={cityPicker}
-            aria-controls="station-city-picker"
-            disabled={trip.phase === 'riding'}
-            onClick={() => setCityPicker((v) => !v)}
-          >
-            選擇車站
-          </button>
-          {
-            <button
-              className="station-camera-toggle"
-              aria-pressed={firstPerson}
-              onClick={() => setFirstPerson((v) => !v)}
-            >
-              {firstPerson ? '第三視角' : '第一視角'}
-            </button>
-          }
-        </div>
         {cityPicker && (
           <section
             id="station-city-picker"

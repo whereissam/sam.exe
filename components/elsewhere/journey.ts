@@ -187,12 +187,17 @@ export function arrive(trip: Trip): Trip {
 // Navigation is a half-metre grid, inflated around furniture for the traveller.
 const solids = {
   station: [
+    [-5.2,.75,.5,.45], // physical island-return sign
     [-4.65, -2.4, 1.8, 1],
     [-1.5, -2.8, 3.5, 0.5],
     [1, -2, 0.9, 0.8],
     [4, -1.4, 1.8, 0.65],
+    [3.1, 0.55, 1.4, 0.8], // contact-sheet cabinet
+    [4.8, -0.5, 0.7, 0.5], // homebound suitcase
   ],
   city: [
+    [0,-3.8,1.94,.08], // city plaque and supports
+    [-5.2,.75,.5,.45], // physical island-return sign
     [-3, -2.8, 2.6, 1],
     [2, -2.8, 2.4, 1],
     [-3.7, 0.2, 1.8, 0.6],
