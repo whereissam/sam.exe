@@ -282,7 +282,7 @@ export function IslandPlay({
   );
   /** Dust is lit by nothing, so at night it has to be mixed darker by hand. */
   const dusty = () =>
-    atmosphere.night.value > 0.5 ? [0x7f86a8, 0x6d7393] : [0xe9d8b4, 0xd9c49a];
+    atmosphere.night.value > 0.5 ? [0xa4abcc, 0x858cae] : [0xe9d8b4, 0xd9c49a];
 
   const party = useCallback(
     (at: { x: number; y: number; z: number }) => {
@@ -409,7 +409,7 @@ export function IslandPlay({
             fall: -0.04,
             size: 0.07 + Math.random() * 0.09,
             life: 1.3 + Math.random(),
-            color: 0xb9b4b8,
+            color: atmosphere.night.value > 0.5 ? 0x777a90 : 0xb9b4b8,
           }));
           break;
         case 'beacon':
@@ -441,7 +441,21 @@ export function IslandPlay({
             run: () => {
               sound.current?.step('stone');
               sound.current?.hit('bowl', 0.35);
-              burst(at, 26, dusty(), 2.1, 1.1, { fall: 0.3, size: 0.06 });
+              burst(
+                at,
+                34,
+                [
+                  ...dusty(),
+                  atmosphere.night.value > 0.5 ? 0x6d7393 : 0xb79a68,
+                ],
+                2.6,
+                1.5,
+                {
+                  fall: 0.3,
+                  size: 0.1,
+                  life: 0.9,
+                },
+              );
             },
           });
           break;
@@ -450,15 +464,15 @@ export function IslandPlay({
           party(at);
           break;
         case 'wave':
-          scatter(9, at, (i) => ({
+          scatter(16, at, (i) => ({
             y: at.y + 1.5,
-            x: at.x + (Math.random() - 0.5) * 0.5,
-            vx: (Math.random() - 0.5) * 0.5,
-            vy: 0.7 + Math.random() * 0.4,
+            x: at.x + (Math.random() - 0.5) * 0.9,
+            vx: (Math.random() - 0.5) * 1.1,
+            vy: 1 + Math.random() * 0.9,
             fall: 0,
             floor: -9,
-            life: 1.1,
-            size: 0.045,
+            life: 1.2 + Math.random() * 0.5,
+            size: 0.07 + Math.random() * 0.04,
             color: i % 2 ? 0xee7f91 : 0xffc857,
           }));
       }
@@ -619,12 +633,12 @@ export function IslandPlay({
               x: cx + Math.sin(a) * 1.75,
               y: cy + 0.12,
               z: cz + Math.cos(a) * 1.75,
-              vy: 1.2 + (i % 4) * 0.45,
+              vy: 2 + (i % 4) * 0.6,
               vx: Math.sin(a) * 0.4,
               vz: Math.cos(a) * 0.4,
               fall: 0.3,
-              life: 0.8 + (i % 5) * 0.1,
-              size: 0.045,
+              life: 1.1 + (i % 5) * 0.1,
+              size: 0.1,
               color: i % 3 ? color : 0xffffff,
             };
           });

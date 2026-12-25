@@ -34,7 +34,8 @@ const CLOCK_TOWER_RADIUS = Math.hypot(1.35, 1.35) / 2;
  *  footprint — walking through a building is what happens otherwise. */
 export const SCENERY_SPREAD = 1.45;
 export const CLOCK_Z = -4.65;
-export const BEACON_SPOT = { x: 0.3, z: 3.9, radius: 0.48 };
+/** Beside the spawn point, where the station's rings do not cover it. */
+export const BEACON_SPOT = { x: 1.9, z: 2.7, radius: 0.48 };
 export const PASSPORT_POST = { x: -1.75, z: 3.25, radius: Math.hypot(.33, .07) };
 export const HARBOR_ENTRANCES = [
   { id: 'room', label: 'Sam’s room', subtitle: 'REST & RECHARGE', href: '/room', x: 7, z: 1.5, rotation: -.35, color: '#678d79', wall: '#e7c396' },
