@@ -35,7 +35,8 @@ export const CITY_HOMES = [
 });
 // Keep the front crowns clear of the spillway at angle 0.22.
 export const CITY_TREES = [-1, 1].flatMap(side =>
-  [0.36, 0.7, 1.23].map(a => ({ ...cityPoint(25.5, side * a), y: 0 })),
+  // The left palm stands aside so its crown does not hide the skittles.
+  [side < 0 ? 0.21 : 0.36, 0.7, 1.23].map(a => ({ ...cityPoint(25.5, side * a), y: 0 })),
 );
 export const CITY_CANALS = [
   { inner: 14, outer: 16, y: -0.15 },

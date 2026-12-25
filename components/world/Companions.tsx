@@ -1,5 +1,5 @@
 'use client';
-import { playSound } from '../audio/sound';
+import { announce } from './island-events';
 import type { SailRide } from './sailing';
 import type { SummitRide } from './summit-lift';
 import { harborHeight } from './island-layout';
@@ -474,6 +474,10 @@ export default function Companions({
       tour.current.interrupt(exploration.current);
       autonomous.current = false;
       gesture.current = { kind: action.kind, time: 0, character };
+      announce({
+        kind: action.kind,
+        ...exploration.current.walkers[character].position,
+      });
     }
     invalidate();
   });
@@ -565,8 +569,6 @@ export default function Companions({
     const needsFrame = model.step(dt, direction, preparingStretch ? STRETCH_SPACE : undefined);
     manualMovement.current =
       !autonomous.current && model.walkers[character].walking;
-    if (model.walkers[character].walking && !autonomous.current)
-      playSound('step');
     const talking = conversationActive.current && !paused && !emotes && !gesture.current && !target && !x && !z &&
       !model.walkers.sam.walking && !model.walkers.companion.walking;
     for (const [id, actor, motion] of [

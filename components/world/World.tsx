@@ -3,6 +3,7 @@ import SummitLift from './SummitLift';
 import SummitView from './SummitView';
 import DayNightSky from './DayNightSky';
 import { WorldLight } from './WorldLight';
+import { IslandPlay } from './IslandPlay';
 import VisitorBoat from './VisitorBoat';
 import { createSailRide, type SailRide } from './sailing';
 import type { Pose } from './harbor-fleet';
@@ -326,6 +327,8 @@ function Installation({
 }
 type ZoomCommand = { direction: number; sequence: number };
 
+/** Close enough to read a face, a footprint and a skittle. */
+const WALKING_LEVEL = 5;
 function CameraControls({
   firstPerson,
   summitRide,
@@ -365,6 +368,10 @@ function CameraControls({
     }
     camera.updateMatrixWorld();
   }, [get, summitRide, sailRide]);
+  const fitted = useRef(1);
+  const level = useRef(ISLAND_ENTRY_ZOOM_LEVEL);
+  const choseZoom = useRef(false);
+  const zoomAt = useRef<(level: number) => void>(() => {});
   const following = useRef(false);
   const interacting = useRef(false);
   const lastPosition = useRef<Point>({ ...SPAWN });
@@ -376,7 +383,16 @@ function CameraControls({
     const p = playerPosition.current;
     const moved = Math.hypot(p.x - lastPosition.current.x, p.z - lastPosition.current.z) > 0.001;
     lastPosition.current = { ...p };
-    if (moved && !autonomous.current) following.current = true;
+    if (moved && !autonomous.current) {
+      following.current = true;
+      // Setting off on foot from the overview moves in close enough to see the
+      // dust, unless the visitor has already picked a distance of their own.
+      if (!summitRide.current.active && !choseZoom.current && !benchmarking && !paused && level.current < WALKING_LEVEL) {
+        zoomAt.current(WALKING_LEVEL);
+        zoomFocus.current = 'player';
+        following.current = true;
+      }
+    }
     if (!controls.current || interacting.current || paused || benchmarking) return;
     if (!summitRide.current.active && !zoomFocus.current && (!following.current || autonomous.current)) return;
     // Zoom toward the traveller, including when they are standing still.
@@ -395,10 +411,8 @@ function CameraControls({
     controls.current.update();
     invalidate();
   });
-  const fitted = useRef(1);
-  const level = useRef(ISLAND_ENTRY_ZOOM_LEVEL);
   const targetZoom = useRef(0);
-  const zoomAt = useCallback(
+  const applyZoom = useCallback(
     (next: number) => {
       if (summitRide.current.firstPerson || sailRide.current.active)return;
       level.current = clampLevel(next);
@@ -415,6 +429,9 @@ function CameraControls({
     },
     [get, invalidate, reduced, summitRide, sailRide],
   );
+  useEffect(() => {
+    zoomAt.current = applyZoom;
+  }, [applyZoom]);
   /** After a level change the camera eases to it; nothing else drives zoom. */
   useFrame(() => {
     if (!targetZoom.current || (summitRide.current.firstPerson || sailRide.current.active)) return;
@@ -436,6 +453,7 @@ function CameraControls({
   useEffect(() => {
     const camera = orbitCamera.current;
     following.current = false;
+    choseZoom.current = false;
     zoomFocus.current = null;
     lastPosition.current = { ...playerPosition.current };
     camera.position.set(...ISLAND_ENTRY_CAMERA);
@@ -452,15 +470,16 @@ function CameraControls({
   }, [get, reset, size.width, size.height, invalidate, playerPosition, keepCameraOutsideCity]);
   useEffect(() => {
     if (!zoomCommand.direction) return;
-    zoomAt(level.current + (zoomCommand.direction > 0 ? 1 : -1));
-  }, [zoomCommand, zoomAt]);
+    choseZoom.current = true;
+    applyZoom(level.current + (zoomCommand.direction > 0 ? 1 : -1));
+  }, [zoomCommand, applyZoom]);
   useEffect(() => {
     if (!walkSequence) return;
     // A deliberate destination click enters a readable walking view.
-    zoomAt(Math.max(level.current, 5));
+    applyZoom(Math.max(level.current, WALKING_LEVEL));
     zoomFocus.current = 'player';
     following.current = true;
-  }, [walkSequence, zoomAt]);
+  }, [walkSequence, applyZoom]);
   /** Wheel and pinch step through the same ladder, so zoom never lands between
    *  levels. OrbitControls' own continuous zoom stays off for that reason. */
   useEffect(() => {
@@ -478,7 +497,10 @@ function CameraControls({
       wheel += event.deltaY;
       const { steps, rest } = stepsFromWheel(wheel);
       wheel = rest;
-      if (steps) zoomAt(level.current + steps);
+      if (steps) {
+        choseZoom.current = true;
+        applyZoom(level.current + steps);
+      }
     };
     const onTouchStart = (event: TouchEvent) => {
       pinch = event.touches.length === 2 ? spread(event.touches) : null;
@@ -488,7 +510,8 @@ function CameraControls({
       const now = spread(event.touches);
       const step = stepFromPinch(now / pinch);
       if (step) {
-        zoomAt(level.current + step);
+        choseZoom.current = true;
+        applyZoom(level.current + step);
         pinch = now;
       }
     };
@@ -505,7 +528,7 @@ function CameraControls({
       element.removeEventListener('touchmove', onTouchMove);
       element.removeEventListener('touchend', onTouchEnd);
     };
-  }, [gl, paused, zoomAt]);
+  }, [gl, paused, applyZoom]);
   return (
     <OrbitControls
       ref={controls}
@@ -771,6 +794,16 @@ export default function World({
               />
             ))}
             <SummitLift key={reset} onView={setSummitView} ride={summitRide} player={playerPosition} autonomous={autonomous} character={character} paused={paused} onActive={active=>{setLiftStatus({reset,active});setTarget(null);keys.current.clear();if(active)onNear(null);}}/>
+            <IslandPlay
+              key={`play-${reset}`}
+              player={playerPosition}
+              autonomous={autonomous}
+              target={target}
+              away={away}
+              paused={paused}
+              reduced={reduced}
+              lowPower={lowPower}
+            />
             <VisitorBoat
               key={`boat-${reset}`}
               ride={sailRide}

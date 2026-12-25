@@ -14,6 +14,10 @@ export type Bit = {
   /** Planks tumble, float and are long; everything else is a round drop. */
   plank: boolean;
   spin: number;
+  /** Share of gravity: 1 falls, 0 hangs, below 0 rises. */
+  fall?: number;
+  /** Where it comes to rest, when that is not the sea. */
+  floor?: number;
 };
 export const POOL = 720;
 export const createSpray = () => ({
@@ -40,7 +44,9 @@ export type Spray = ReturnType<typeof createSpray>;
 
 /** Takes the oldest slot, so a big splash recycles old mist instead of growing. */
 export function throwBit(spray: Spray, bit: Omit<Bit, 'span'>) {
-  Object.assign(spray.bits[spray.next], bit, { span: bit.life });
+  Object.assign(spray.bits[spray.next], { fall: 1, floor: undefined }, bit, {
+    span: bit.life,
+  });
   spray.next = (spray.next + 1) % POOL;
 }
 
@@ -75,12 +81,13 @@ export function stepSpray(spray: Spray, sea: number, dt: number) {
   for (const bit of spray.bits) {
     if (bit.life <= 0) continue;
     bit.life -= dt;
-    bit.vy -= 9.5 * dt;
+    bit.vy -= 9.5 * (bit.fall ?? 1) * dt;
     bit.x += bit.vx * dt;
     bit.y += bit.vy * dt;
     bit.z += bit.vz * dt;
-    if (bit.y > sea) continue;
-    bit.y = sea;
+    const floor = bit.floor ?? sea;
+    if (bit.y > floor) continue;
+    bit.y = floor;
     if (bit.plank) {
       const drag = Math.exp(-3 * dt);
       bit.vx *= drag;

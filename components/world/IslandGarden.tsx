@@ -1,5 +1,6 @@
 'use client';
 import { playSound } from '../audio/sound';
+import { announce, islandState } from './island-events';
 import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -25,6 +26,7 @@ function Windmill({ paused, reduced, night }: Props) {
   const toggle = () => {
     if (!paused) {
       playSound('windmill');
+      announce({ kind: 'windmill', ...GARDEN_SPOTS.windmill });
       setTurning((v) => !v);
     }
   };
@@ -105,6 +107,7 @@ function Pond({ paused, reduced, night }: Props) {
   const feed = () => {
     if (!paused) {
       playSound('splash');
+      announce({ kind: 'pond', ...GARDEN_SPOTS.pond });
       setFeeding(true);
     }
   };
@@ -185,7 +188,13 @@ function Campfire({ paused, reduced, night }: Props) {
   const [lit, setLit] = useState(night),
     flame = useRef<THREE.Group>(null);
   const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => invalidate(), [lit, invalidate]);
+  useEffect(() => {
+    islandState.fire = lit;
+    invalidate();
+    return () => {
+      islandState.fire = false;
+    };
+  }, [lit, invalidate]);
   useFrame(({ clock }) => {
     if (lit && !paused && !reduced && flame.current) {
       flame.current.scale.y = 0.9 + Math.sin(clock.elapsedTime * 7) * 0.1;
@@ -195,6 +204,10 @@ function Campfire({ paused, reduced, night }: Props) {
   const toggle = () => {
     if (!paused) {
       playSound('fire');
+      announce({
+        kind: lit ? 'douse' : 'ignite',
+        ...GARDEN_SPOTS.campfire,
+      });
       setLit((v) => !v);
     }
   };

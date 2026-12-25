@@ -14,6 +14,7 @@ Done 2026-12-23 on `feat/island-visuals`:
 - [x] Add shoreline foam and a turquoise shelf ([OceanBackdrop.tsx](../components/world/OceanBackdrop.tsx)), and wall lanterns with door-light pools at night ([Lanterns.tsx](../components/world/Lanterns.tsx)).
 - [x] Render phones at up to 1.5× with antialiasing instead of a pixelated 1×.
 - [x] Layer the sailing so every action answers in several ways at once (2026-12-24, `feat/island-visuals`): engine, water, wind and impact sound ([sea-sound.ts](../components/audio/sea-sound.ts)); spray, splinters and confetti ([spray.ts](../components/world/spray.ts)); boost, ramps, smashable crates and camera shake ([VisitorBoat.tsx](../components/world/VisitorBoat.tsx)); islets, lighthouses, clouds, gulls and dolphins ([SeaScenery.tsx](../components/world/SeaScenery.tsx)). Levels were measured, not judged by ear.
+- [x] Give the island on foot the same layering as the boat (2026-12-25, `feat/island-visuals`): ambience by place and hour with footsteps by surface ([island-sound.ts](../components/audio/island-sound.ts)); a skittles lane, beach balls and flowerpots to kick or click ([toys.ts](../components/world/toys.ts)); dust, parting grass and an effect for every landmark and gesture ([IslandPlay.tsx](../components/world/IslandPlay.tsx)). Keyboard walking now moves the camera in, unless the visitor has chosen a zoom. Levels were measured, not judged by ear.
 - [ ] Check frame rate and battery on a real phone; only an emulated viewport on a Mac was measured.
 
 ## Completed checklist pass — 2026-09-11

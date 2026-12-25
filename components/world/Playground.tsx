@@ -2,7 +2,8 @@
 import { playSound } from '../audio/sound';
 import { useRef, useState, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { harborHeight } from './island-layout';
+import { BEACON_SPOT, harborHeight } from './island-layout';
+import { announce } from './island-events';
 import { GroundLabel } from './GroundLabel';
 import type { Mesh, MeshBasicMaterial } from 'three';
 import type { Point } from './movement';
@@ -27,6 +28,10 @@ export function CollectibleSparks({
   allowProximity?: RefObject<boolean>;
 }) {
   const meshes = useRef<(Mesh | null)[]>([]);
+  const take = (spark: (typeof sparks)[number]) => {
+    announce({ kind: 'collect', x: spark.x, z: spark.z });
+    onCollect(spark.id);
+  };
   useFrame(({ clock }) => {
     if (paused) return;
     sparks.forEach((spark, index) => {
@@ -36,7 +41,7 @@ export function CollectibleSparks({
         Math.hypot(player.current.x - spark.x, player.current.z - spark.z) <
         0.65
       )
-        onCollect(spark.id);
+        take(spark);
       const mesh = meshes.current[index];
       if (mesh && !reduced) {
         mesh.rotation.y = clock.elapsedTime * 0.65;
@@ -60,7 +65,7 @@ export function CollectibleSparks({
               position={[0, 0.6, 0]}
               onClick={(event) => {
                 event.stopPropagation();
-                if (!paused) onCollect(spark.id);
+                if (!paused) take(spark);
               }}
             >
               <octahedronGeometry args={[0.17]} />
@@ -75,7 +80,7 @@ export function CollectibleSparks({
               position={[0, 0.14, 0.4]}
               width={1.6}
               onClick={() => {
-                if (!paused) onCollect(spark.id);
+                if (!paused) take(spark);
               }}
             />
           </group>
@@ -103,6 +108,7 @@ export function Beacon({
   function activate() {
     if (paused) return;
     playSound('discover');
+    announce({ kind: 'beacon', ...BEACON_SPOT });
     setLit((v) => !v);
     elapsed.current = 0;
     onPulse();

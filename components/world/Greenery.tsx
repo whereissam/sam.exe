@@ -227,13 +227,18 @@ function Grass({ lowPower }: { lowPower: boolean }) {
     material.onBeforeCompile = (shader) => {
       litAsVolume(shader);
       shader.uniforms.windTime = atmosphere.time;
+      shader.uniforms.walker = atmosphere.walker;
       shader.vertexShader =
-        `uniform float windTime;\nattribute float tip;\n${shader.vertexShader}`.replace(
+        `uniform float windTime;\nuniform vec3 walker;\nattribute float tip;\n${shader.vertexShader}`.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           float gust = sin(windTime * 1.3 + position.x * .5 + position.z * .35)
                      + .4 * sin(windTime * 2.9 + position.x * 1.7);
-          transformed.xz += tip * gust * vec2(.065, .035);`,
+          transformed.xz += tip * gust * vec2(.065, .035);
+          vec2 from = position.xz - walker.xz;
+          float tread = tip * (1. - smoothstep(.12, .75, length(from))) * step(abs(position.y - walker.y), 1.);
+          transformed.xz += normalize(from + vec2(.001)) * tread * .26;
+          transformed.y -= tread * .13;`,
         );
     };
     return { geometry, material };

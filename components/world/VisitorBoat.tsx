@@ -17,6 +17,7 @@ import { playSound } from '../audio/sound';
 import { openSea, type SeaSound } from '../audio/sea-sound';
 import { atmosphere } from './atmosphere';
 import { SeaScenery } from './SeaScenery';
+import { sprayPainter } from './spray-mesh';
 import { POOL, createSpray, splash, stepSpray, throwBit } from './spray';
 import { CITY_CENTER, cityPoint } from './city-layout';
 import { SEA_LEVEL, type Pose } from './harbor-fleet';
@@ -532,9 +533,6 @@ export default function VisitorBoat({
       axis: new THREE.Vector3(),
       one: new THREE.Vector3(1, 1, 1),
       none: new THREE.Vector3(0, 0, 0),
-      size: new THREE.Vector3(),
-      euler: new THREE.Euler(),
-      color: new THREE.Color(),
       look: new THREE.Vector3(),
     }),
     [],
@@ -565,33 +563,11 @@ export default function VisitorBoat({
   }, [pose]);
   useEffect(drawFloats, [drawFloats]);
 
+  const paint = useMemo(sprayPainter, []);
   const drawSpray = useCallback(() => {
-    const mesh = drops.current;
-    if (!mesh) return;
-    spray.bits.forEach((bit, i) => {
-      const alive = bit.life > 0;
-      const left = alive ? Math.min(1, (bit.life / bit.span) * 1.6) : 0;
-      pose.at.set(bit.x, bit.y, bit.z);
-      if (bit.plank)
-        pose.size
-          .set(bit.size * 3.4, bit.size * 0.5, bit.size)
-          .multiplyScalar(left);
-      else pose.size.setScalar(bit.size * left);
-      pose.turn.setFromEuler(
-        pose.euler.set(bit.life * bit.spin, i, bit.life * bit.spin * 0.6),
-      );
-      mesh.setMatrixAt(i, pose.matrix.compose(pose.at, pose.turn, pose.size));
-      if (alive) mesh.setColorAt(i, pose.color.setHex(bit.color));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [pose, spray]);
-  // Colours must exist before the first draw or the shader ignores them later.
-  useEffect(() => {
-    for (let i = 0; i < POOL; i++)
-      drops.current?.setColorAt(i, pose.color.set('#ffffff'));
-    drawSpray();
-  }, [drawSpray, pose]);
+    paint(drops.current, spray);
+  }, [paint, spray]);
+  useEffect(drawSpray, [drawSpray]);
 
   // Before the travellers move, so whoever is aboard shares this frame's pose.
   useFrame((_, delta) => {
