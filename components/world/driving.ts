@@ -475,7 +475,7 @@ export function beaching(boat: Boat) {
   return (
     boat.speed > 0.3 &&
     Math.abs(across) < SLIPWAY.halfWidth + 0.3 &&
-    along < SLIPWAY.end + 1.6 &&
+    along < SLIPWAY.end + 1.9 &&
     along > SLIPWAY.start &&
     Math.cos(boat.yaw - SLIPWAY.angle) < -0.35
   );

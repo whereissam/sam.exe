@@ -762,6 +762,7 @@ export default function World({
               reduced={reduced || lowPower}
               lowPower={lowPower}
               traffic={traffic}
+              visitor={sailRide}
             />
             <IslandGarden
               paused={paused}

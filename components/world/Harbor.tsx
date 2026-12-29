@@ -1,6 +1,7 @@
 'use client';
 import { HarborFleet } from './HarborFleet';
 import type { Pose } from './harbor-fleet';
+import type { SailRide } from './sailing';
 import { useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -361,7 +362,9 @@ export function Harbor({
   reduced,
   lowPower,
   traffic,
+  visitor,
 }: {
+  visitor: React.RefObject<SailRide>;
   traffic: React.RefObject<Pose[]>;
   night: boolean;
   paused: boolean;
@@ -393,7 +396,7 @@ export function Harbor({
         width={3.3}
         dark={night}
       />
-      <HarborFleet traffic={traffic} paused={paused} reduced={reduced} night={night} />
+      <HarborFleet traffic={traffic} visitor={visitor} paused={paused} reduced={reduced} night={night} />
 
     </group>
   );

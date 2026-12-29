@@ -4,20 +4,24 @@ import {
   HARBOR_DOCKS,
   VESSELS,
   berthPose,
+  givesWay,
   advanceVessel,
   initialFleet,
   vesselDock,
   vesselPose,
 } from './harbor-fleet';
+import { LAUNCH, SHIP, clearOf, placed } from './hulls';
 import {
   GATES,
   MOORING,
   SEA_RADIUS,
   TOP_SPEED,
   WALL_RADIUS,
+  RAMPS,
+  createAir,
+  stepAir,
   createFloats,
   createRace,
-  hullCircles,
   mooredBoat,
   readBestLap,
   stepBoat,
@@ -75,8 +79,8 @@ test('full speed from every direction never enters the city, a pier or the void'
         rudder: 0,
       };
       sail(boat, { throttle: 1, turn: lean }, 8, [], (b) => {
-        for (const end of hullCircles(b)) {
-          expect(fromCity(end)).toBeGreaterThan(WALL_RADIUS + 0.3);
+        for (const end of placed(LAUNCH, b)) {
+          expect(fromCity(end)).toBeGreaterThan(WALL_RADIUS - 0.1);
           expect(fromCity(end)).toBeLessThan(SEA_RADIUS);
           for (const dock of HARBOR_DOCKS) {
             const c = cityPoint(dock.radius, dock.angle);
@@ -84,7 +88,7 @@ test('full speed from every direction never enters the city, a pier or the void'
               dz = end.z - c.z;
             const lx = dx * Math.cos(dock.angle) - dz * Math.sin(dock.angle);
             const lz = dx * Math.sin(dock.angle) + dz * Math.cos(dock.angle);
-            expect(Math.abs(lx) < 2.6 && Math.abs(lz - 1.6) < 0.5).toBe(false);
+            expect(Math.abs(lx) < 2.55 && Math.abs(lz - 1.6) < 0.45).toBe(false);
           }
         }
       });
@@ -124,7 +128,9 @@ test('docked ships are solid', () => {
     rudder: 0,
   };
   sail(boat, { throttle: 1, turn: 0 }, 3, [ship], (b) =>
-    expect(Math.hypot(b.x - ship.x, b.z - ship.z)).toBeGreaterThan(1),
+    expect(
+      clearOf(placed(LAUNCH, b), placed(SHIP, ship))?.depth ?? 0,
+    ).toBeLessThan(0.1),
   );
 });
 
@@ -239,4 +245,89 @@ test('a stored best lap is only trusted when it is a real time', () => {
   expect(readBestLap('41.5')).toBe(41.5);
   for (const bad of [null, '', 'x', '-3', '0', 'Infinity'])
     expect(readBestLap(bad)).toBeNull();
+});
+
+test('the hull never sinks into piers, ships, ramps or cargo, sticks or jumps', () => {
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let run = 0; run < 24; run++) {
+    let fleet = initialFleet();
+    const pace = fleet.map(() => 1);
+    const boat = {
+      ...cityPoint(38 + (run % 3) * 5, run * 0.26 + 1),
+      yaw: run,
+      speed: 0,
+      rudder: 0,
+    };
+    const floats = createFloats();
+    const air = createAir();
+    let helm = { throttle: 1, turn: 0 };
+    let hold = 0;
+    let goal = null;
+    let deep = 0;
+    for (let i = 0; i < 60 * 30; i++) {
+      if (hold-- <= 0) {
+        // Mostly aim for something solid.
+        const aims = [
+          ...RAMPS,
+          ...HARBOR_DOCKS.map((d) => cityPoint(d.radius, d.angle)),
+          ...fleet.map((s, k) => vesselPose(VESSELS[k], s)),
+        ];
+        goal =
+          random() < 0.7 ? aims[Math.floor(random() * aims.length)] : null;
+        helm = {
+          throttle: random() < 0.8 ? 1 : -1,
+          turn: Math.round(random() * 2 - 1),
+          boost: random() < 0.2,
+        };
+        hold = 30 + random() * 120;
+      }
+      if (goal) {
+        const off = Math.atan2(goal.x - boat.x, goal.z - boat.z) - boat.yaw;
+        const aim = Math.atan2(Math.sin(off), Math.cos(off));
+        helm.turn = Math.max(-1, Math.min(1, aim * 3));
+      }
+      fleet = fleet.map((s, k) => {
+        const waits = givesWay(vesselPose(VESSELS[k], s), boat);
+        pace[k] += (Number(!waits) - pace[k]) * (1 - Math.exp(-3 * DT));
+        return advanceVessel(VESSELS[k], s, DT * pace[k]);
+      });
+      const ships = fleet.map((s, k) => vesselPose(VESSELS[k], s));
+      const from = { ...boat };
+      stepBoat(boat, helm, ships, DT);
+      stepAir(air, boat, from, DT);
+      stepFloats(floats, boat, DT, undefined, ships);
+      expect(Math.hypot(boat.x - from.x, boat.z - from.z)).toBeLessThan(1);
+      const hull = placed(LAUNCH, boat);
+      const sunk = ships.some(
+        (s) => (clearOf(hull, placed(SHIP, s))?.depth ?? 0) > 0.12,
+      );
+      deep = sunk ? deep + 1 : 0;
+      expect(deep).toBeLessThan(12);
+      for (const p of hull)
+        expect(fromCity(p)).toBeGreaterThan(WALL_RADIUS - 0.3);
+    }
+  }
+});
+
+test('ships give way to a boat ahead of them, not to one alongside', () => {
+  const ship = { x: 0, z: 0, yaw: 0 };
+  expect(givesWay(ship, { x: 0, z: 4 })).toBe(true);
+  expect(givesWay(ship, { x: 0, z: -4 })).toBe(false);
+  expect(givesWay(ship, { x: 3, z: 1 })).toBe(false);
+});
+
+test('the edge of the open sea turns the boat round without a crash', () => {
+  for (const lean of [-0.4, 0, 0.4]) {
+    const boat = {
+      ...cityPoint(50, 1),
+      yaw: 1 + lean,
+      speed: TOP_SPEED,
+      rudder: 0,
+    };
+    for (let i = 0; i < 60 * 6; i++)
+      expect(stepBoat(boat, { throttle: 1, turn: 0 }, [], DT)).toBe(0);
+    expect(fromCity(boat)).toBeLessThan(SEA_RADIUS);
+    expect(boat.speed).toBeGreaterThan(TOP_SPEED * 0.9);
+  }
 });

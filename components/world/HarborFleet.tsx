@@ -8,6 +8,7 @@ import { type Group } from 'three';
 import { playSound } from '../audio/sound';
 import { cityPoint } from './city-layout';
 import {
+  givesWay,
   HARBOR_DOCKS,
   VESSELS,
   SEA_LEVEL,
@@ -21,6 +22,7 @@ import {
   cargoTransfer,
   UNLOAD_SECONDS,
 } from './harbor-fleet';
+import type { SailRide } from './sailing';
 import './harbor-fleet.css';
 
 type Vec = [number, number, number];
@@ -236,7 +238,9 @@ export function HarborFleet({
   reduced,
   night,
   traffic,
+  visitor,
 }: {
+  visitor: React.RefObject<SailRide>;
   /** Where every ship is right now, for the visitor's boat to steer around. */
   traffic: React.RefObject<Pose[]>;
   paused: boolean;
@@ -247,6 +251,8 @@ export function HarborFleet({
   const fleet = useRef(initialFleet());
   const ships = useRef<(Group | null)[]>([]);
   const wakes = useRef<(Group | null)[]>([]);
+  /** How briskly each ship is moving, easing to nothing when it gives way. */
+  const pace = useRef(VESSELS.map(() => 1));
   const elapsed = useRef(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [, refresh] = useState(0);
@@ -258,10 +264,15 @@ export function HarborFleet({
     elapsed.current += dt;
     let changed = false;
     fleet.current = fleet.current.map((state, i) => {
+      const under = state.phase !== 'docked' && state.phase !== 'anchored';
+      const waits =
+        under && givesWay(vesselPose(VESSELS[i], state), visitor.current.at);
+      pace.current[i] +=
+        (Number(!waits) - pace.current[i]) * (1 - Math.exp(-3 * dt));
       const next = advanceVessel(
         VESSELS[i],
         state,
-        dt,
+        under ? dt * pace.current[i] : dt,
         !reduced && selected !== state.id,
       );
       if (next.phase !== state.phase || next.deliveries !== state.deliveries)

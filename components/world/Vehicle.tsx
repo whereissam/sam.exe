@@ -996,6 +996,7 @@ export default function Vehicle({
             });
           }
         },
+        traffic.current,
       );
       // Two sheets of water peel off the bow, thicker the harder it is driven.
       const drive = Math.abs(b.speed) / TOP_SPEED;
