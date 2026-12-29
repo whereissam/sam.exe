@@ -16,7 +16,7 @@ import {
   slipwayPoint,
   stepCar,
 } from './driving';
-import { CITY_STAIRS, CITY_TREES, cityPoint } from './city-layout';
+import { CITY_HOMES, CITY_STAIRS, CITY_TREES, HOME_RADIUS, cityPoint } from './city-layout';
 import { districts, exhibitRadius } from './districts';
 import { stepBoat } from './sailing';
 import { createToys, stepToys } from './toys';
@@ -135,6 +135,47 @@ test('the car can circle the fountain between it and the camera exhibit', () => 
     expect(follow(car, lap, 12)).toBe(true);
     expect(car.y).toBeCloseTo(7);
   }
+});
+
+test('the car fits through every alley between the houses', () => {
+  const polar = (h) => ({
+    ...h,
+    at: (Math.atan2(h.x, h.z + 18) + Math.PI * 2) % (Math.PI * 2),
+  });
+  let alleys = 0;
+  for (const y of [0, 3.5]) {
+    const homes = CITY_HOMES.filter((h) => h.y === y)
+      .map(polar)
+      .sort((a, b) => a.at - b.at);
+    for (let i = 1; i < homes.length; i++) {
+      const [a, b] = [homes[i - 1], homes[i]];
+      const gap = Math.hypot(a.x - b.x, a.z - b.z) - HOME_RADIUS * 2;
+      expect(gap).toBeGreaterThan(CAR_RADIUS * 2 + 0.35);
+      if (gap > 3) continue; // a water corridor
+      alleys++;
+      const angle = (a.at + b.at) / 2;
+      // The upper alleys end in a drop to the canal, so those are one way.
+      for (const out of y ? [true] : [true, false])
+        for (const off of [-0.4, 0, 0.4]) {
+          const from = cityPoint(y ? 9 : out ? 20 : 26.2, angle);
+          const car = parkedCar({
+            x: from.x + Math.cos(angle) * off,
+            z: from.z - Math.sin(angle) * off,
+            yaw: angle + (out ? 0 : Math.PI),
+          });
+          const through = () => {
+            const r = Math.hypot(car.x, car.z + 18);
+            return out ? r > (y ? 14.2 : 26) : r < 21;
+          };
+          for (let j = 0; j < 60 * 5 && !through(); j++)
+            stepCar(car, { throttle: 1, turn: 0 }, DT);
+          expect(through()).toBe(true);
+          const now = Math.atan2(car.x, car.z + 18);
+          expect(Math.abs(wrap(now - angle))).toBeLessThan(0.15);
+        }
+    }
+  }
+  expect(alleys).toBe(15);
 });
 
 test('walls and exhibits stop the car', () => {

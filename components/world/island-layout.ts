@@ -1,5 +1,5 @@
 import { crossingHeight, CROSSING_WAYPOINTS, LIFT_ENTRY_WAYPOINTS } from './city-solids';
-import { CITY_TERRACES, CITY_STAIRS, CITY_FOUNTAIN, CITY_HOMES, CITY_CENTER, CITY_TREES, cityPoint } from './city-layout';
+import { CITY_TERRACES, CITY_STAIRS, CITY_FOUNTAIN, CITY_HOMES, HOME_RADIUS, CITY_CENTER, CITY_TREES, cityPoint } from './city-layout';
 import { districts, exhibitRadius } from './districts';
 type Point = { x: number; z: number };
 export const ISLAND_TOP_RADIUS = 19.5;
@@ -58,7 +58,7 @@ export const HARBOR_PLANTERS = [{ x: -3.4, z: 3.9, radius: .62 }, { x: 3.4, z: 3
 export const islandObstacles = [
   CITY_FOUNTAIN,
   ...CITY_TREES.map(t => ({ x: t.x, z: t.z, radius: .34 })),
-  ...CITY_HOMES.map(h => ({ x: h.x, z: h.z, radius: 2.05 })),
+  ...CITY_HOMES.map(h => ({ x: h.x, z: h.z, radius: HOME_RADIUS })),
   ...HARBOR_PLANTERS,
   TEA_TABLE,
   ...TEA_CHAIRS,
