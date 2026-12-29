@@ -2,6 +2,7 @@ import { CITY_CENTER } from './city-layout';
 import { CITY_SOLIDS } from './city-solids';
 import { harborHeight, islandObstacles, onHarborLand } from './island-layout';
 import { boxContains } from './solid-box';
+import { nearestOnCar } from './car-solids';
 
 /** Things left lying around to be walked into. Pure state: the rolling, bouncing
  *  and toppling can be tested without a browser. */
@@ -34,6 +35,8 @@ export type Walker = {
   z: number;
   vx: number;
   vz: number;
+  /** Which way the car points. Without it, whoever is coming is on foot. */
+  yaw?: number;
 };
 export type ToyEvent = 'knock' | 'bounce' | 'splash' | 'return' | 'strike';
 
@@ -174,17 +177,31 @@ function step(
   for (const t of toys) {
     const spec = TOY[t.kind];
     if (walker && !t.wet && Math.abs(walker.y - t.y) < 0.9) {
-      const dx = t.x - walker.x;
-      const dz = t.z - walker.z;
-      const distance = Math.hypot(dx, dz) || 1e-6;
+      const { yaw } = walker;
+      const touch =
+        yaw === undefined ? walker : nearestOnCar({ ...walker, yaw }, t);
+      let dx = t.x - touch.x;
+      let dz = t.z - touch.z;
+      let distance = Math.hypot(dx, dz);
+      const under = distance < 1e-3;
+      if (under) {
+        // Already under the bodywork: out the way the middle of the car says.
+        [dx, dz] = [t.x - walker.x, t.z - walker.z];
+        distance = Math.hypot(dx, dz) || 1e-6;
+      }
       // A generous boot for the ball: walking straight on from the spawn point
       // passes just beside it, and nobody lines up a kick from this camera.
       const bowling = t.kind === 'bowl' && walker.vx < -1 && t.vx === 0;
-      const reach = bowling ? 0.85 : spec.radius + 0.24;
-      if (distance < reach) {
+      const wide = yaw === undefined ? 0.24 : 0;
+      const reach = bowling ? (wide ? 0.85 : 0.3) : spec.radius + wide;
+      if (under || distance < reach) {
         const nx = bowling ? -1 : dx / distance;
         const nz = bowling ? 0 : dz / distance;
-        const closing = (walker.vx - t.vx) * nx + (walker.vz - t.vz) * nz;
+        // A car arrives three times as fast as a person; the toys need not leave so.
+        const closing = Math.min(
+          5,
+          (walker.vx - t.vx) * nx + (walker.vz - t.vz) * nz,
+        );
         if (closing > 0.15) {
           // The way the visitor is walking counts for more than where they touch.
           const pace = Math.hypot(walker.vx, walker.vz) || 1;
@@ -334,7 +351,8 @@ function tidy(
     const inTheWay =
       walker &&
       set.some(
-        (t) => Math.hypot(walker.x - t.home.x, walker.z - t.home.z) < 0.8,
+        (t) => Math.hypot(walker.x - t.home.x, walker.z - t.home.z) <
+          (walker.yaw === undefined ? 0.8 : 1.5),
       );
     if (waited < limit || inTheWay) continue;
     for (const t of set) {

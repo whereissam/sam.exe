@@ -28,28 +28,29 @@ function EntranceHouse({
 }: Omit<Props, 'onEnterRoom'> & { entrance: Entrance; onEnter: () => void }) {
   const [near, setNear] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const entered = useRef(false);
+  // A car left at the door has to pull away before it can go in again.
+  const entered = useRef(true);
   useFrame(() => {
     if (paused) return;
     const distance = Math.hypot(player.current.x - e.x, player.current.z - e.z);
-    const nextNear = distance < 1.35;
+    const nextNear = distance < 2.2;
     if (nextNear !== near) setNear(nextNear);
     const dx = player.current.x - e.x,
       dz = player.current.z - e.z;
     const across = dx * Math.cos(e.rotation) - dz * Math.sin(e.rotation);
     const forward = dx * Math.sin(e.rotation) + dz * Math.cos(e.rotation);
-    // Trigger on the porch, before the solid jambs narrow the approach.
+    // The player is the middle of the car: this is its nose reaching the porch.
     if (
-      Math.abs(across) < 0.42 &&
-      forward >= -0.1 &&
-      forward < 0.85 &&
+      Math.abs(across) < 0.6 &&
+      forward > 0 &&
+      forward < 1.5 &&
       manualMovement.current &&
       !entered.current
     ) {
       entered.current = true;
       onEnter();
     }
-    if (distance > 1.1) entered.current = false;
+    if (distance > 2) entered.current = false;
   });
   const active = near || hovered;
   const approach = () => {

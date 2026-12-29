@@ -1,6 +1,6 @@
 import { crossingHeight, CROSSING_WAYPOINTS, LIFT_ENTRY_WAYPOINTS } from './city-solids';
-import { CITY_TERRACES, CITY_STAIRS, CITY_FOUNTAIN, CITY_HOMES, CITY_CENTER, CITY_TREES, cityPoint } from './city-layout';
-import { districts } from './districts';
+import { CITY_TERRACES, CITY_STAIRS, CITY_FOUNTAIN, CITY_HOMES, HOME_RADIUS, CITY_CENTER, CITY_TREES, cityPoint } from './city-layout';
+import { districts, exhibitRadius } from './districts';
 type Point = { x: number; z: number };
 export const ISLAND_TOP_RADIUS = 19.5;
 export const ISLAND_WALK_RADIUS = 19;
@@ -20,9 +20,9 @@ export const harborBridges = CITY_STAIRS.map(s => ({
   startHeight: s.yStart, width: s.width,
 }));
 export const GARDEN_SPOTS = {
-  pond: { x: -24.75, z: -12, radius: 0.6 },
-  windmill: { x: 23, z: -8, radius: 0.55 },
-  flowers: { x: 19.5, z: -7, radius: .8 },
+  pond: { x: -23.9, z: -12.35, radius: 0.6 },
+  windmill: { x: 22.3, z: -8.3, radius: 0.55 },
+  flowers: { x: 18.6, z: -7.4, radius: .8 },
   campfire: { x: -4.5, z: 0.5, radius: 0.55 },
 };
 /** The clock tower is a 1.35-unit square, so a circle through its faces (0.675)
@@ -36,7 +36,7 @@ export const SCENERY_SPREAD = 1.45;
 export const CLOCK_Z = -4.65;
 /** Beside the spawn point, where the station's rings do not cover it. */
 export const BEACON_SPOT = { x: 1.9, z: 2.7, radius: 0.48 };
-export const PASSPORT_POST = { x: -1.75, z: 3.25, radius: Math.hypot(.33, .07) };
+export const PASSPORT_POST = { x: -1.75, z: 3.1, radius: Math.hypot(.33, .07) };
 export const HARBOR_ENTRANCES = [
   { id: 'room', label: 'Sam’s room', subtitle: 'REST & RECHARGE', href: '/room', x: 7, z: 1.5, rotation: -.35, color: '#678d79', wall: '#e7c396' },
 ] as const;
@@ -48,17 +48,17 @@ export function entrancePoint(entrance: (typeof HARBOR_ENTRANCES)[number], x: nu
   };
 }
 // Mesh radius .7 plus enough that WALK_CLEARANCE keeps torsos off the tabletop.
-export const TEA_TABLE = { x: 0, z: 0.4, radius: 0.74 };
+export const TEA_TABLE = { x: 11.6, z: 0.4, radius: 0.74 };
 export const TEA_SEATS = {
-  sam: { x: 0.95, z: 0.4 },
-  companion: { x: -0.95, z: 0.4 },
+  sam: { x: 12.55, z: 0.4 },
+  companion: { x: 10.65, z: 0.4 },
 };
 export const TEA_CHAIRS = Object.values(TEA_SEATS).map(seat => ({ ...seat, radius: .25 }));
-export const HARBOR_PLANTERS = [{ x: -2.8, z: 4.1, radius: .62 }, { x: 2.8, z: 4.1, radius: .62 }];
+export const HARBOR_PLANTERS = [{ x: -4.3, z: 3.9, radius: .62 }, { x: 4.3, z: 3.9, radius: .62 }];
 export const islandObstacles = [
   CITY_FOUNTAIN,
   ...CITY_TREES.map(t => ({ x: t.x, z: t.z, radius: .34 })),
-  ...CITY_HOMES.map(h => ({ x: h.x, z: h.z, radius: 2.05 })),
+  ...CITY_HOMES.map(h => ({ x: h.x, z: h.z, radius: HOME_RADIUS })),
   ...HARBOR_PLANTERS,
   TEA_TABLE,
   ...TEA_CHAIRS,
@@ -74,7 +74,7 @@ export const islandObstacles = [
   ...districts.map((d) => ({
     x: d.position[0],
     z: d.position[2],
-    radius: d.id === 'robotics' ? 2.45 : 1.9,
+    radius: exhibitRadius(d.id),
   })),
   ...Object.values(GARDEN_SPOTS),
   // The clock tower on the central island.

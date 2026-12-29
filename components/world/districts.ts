@@ -49,7 +49,7 @@ export const districts = [
     area: '西側平台',
     tag: 'THE NEXT CHAPTER',
     color: '#ff927b',
-    position: [-5.4, 3.5, -7.9] as [number, number, number],
+    position: [-5.95, 3.5, -7.75] as [number, number, number],
     description:
       'Give a little explorer a delivery task. Change its world, and watch it find another way.',
     technologies: ['AI agents', 'Embodied AI', 'Simulation'],
@@ -63,7 +63,8 @@ export const districts = [
     area: '頂層花園',
     tag: 'A DIFFERENT WAY OF SEEING',
     color: '#e8d4a1',
-    position: [-3.4, 7, -21.5] as [number, number, number],
+    // Out at the edge, so the car fits between the plinth and the fountain.
+    position: [-3.73, 7, -21.84] as [number, number, number],
     description:
       'Looking closer. Staying longer. Collecting the light between destinations.',
     technologies: ['Photography', 'Visual stories', 'Field notes'],
@@ -85,3 +86,9 @@ export const districts = [
   },
 ] as const;
 export type District = (typeof districts)[number];
+
+/** The summit is small, so the exhibit up there is too. */
+export const exhibitScale = (id: string) => (id === 'photography' ? 0.85 : 1);
+/** Radius of the plinth an exhibit stands on, as drawn and as collided with. */
+export const exhibitRadius = (id: string) =>
+  (id === 'robotics' ? 2.45 : 1.9) * exhibitScale(id);

@@ -1,5 +1,17 @@
 import { CITY_CENTER, cityPoint } from './city-layout';
+import { SLIPWAY } from './driving';
 import { HARBOR_DOCKS, SEA_LEVEL, type Pose } from './harbor-fleet';
+import {
+  LAUNCH,
+  SHIP,
+  clearOf,
+  clearOfDisc,
+  nearestEdge,
+  placed,
+  rectangle,
+  type Contact,
+  type Point,
+} from './hulls';
 
 /** The visitor's boat: arcade handling, floating things to knock about, and a
  *  lap of buoy gates. Pure state, so tests can sail it without a browser. */
@@ -26,29 +38,33 @@ export type Race = {
   time: number;
   best: number | null;
 };
+type Seat = { x: number; y: number; z: number; yaw: number; pitch?: number };
 export type SailRide = {
   active: boolean;
-  leaving: boolean;
   character: 'sam' | 'companion';
-  pose: { x: number; y: number; z: number; yaw: number };
+  /** Where the driver and the other traveller sit. */
+  pose: Seat;
+  passenger: Seat;
+  /** The middle of the vehicle, which is what bumps into things. */
+  at: { x: number; z: number };
 };
 
 export const TOP_SPEED = 10;
 export const BOOST_SPEED = 16;
 const REVERSE_SPEED = 3;
-export const WALL_RADIUS = 27.2;
+export const WALL_RADIUS = 27.4;
 export const SEA_RADIUS = 58;
-const HULL = { reach: 0.75, radius: 0.62 };
-const MOORING_ANGLE = -0.26;
+const MOORING_ANGLE = -0.21;
 export const MOORING: Pose = {
   ...cityPoint(28.7, MOORING_ANGLE),
   yaw: MOORING_ANGLE + Math.PI / 2,
 };
 export const createSailRide = (): SailRide => ({
   active: false,
-  leaving: false,
   character: 'sam',
   pose: { x: MOORING.x, y: SEA_LEVEL, z: MOORING.z, yaw: MOORING.yaw },
+  passenger: { x: MOORING.x, y: SEA_LEVEL, z: MOORING.z, yaw: MOORING.yaw },
+  at: { x: MOORING.x, z: MOORING.z },
 });
 export const mooredBoat = (): Boat => ({ ...MOORING, speed: 0, rudder: 0 });
 
@@ -109,78 +125,58 @@ export function createFloats(): Float[] {
 
 const clamp = (v: number, low: number, high: number) =>
   Math.max(low, Math.min(high, v));
-/** Bow and stern circles approximate the hull closely enough to scrape a wall. */
-export const hullCircles = ({ x, z, yaw }: Pose, reach = HULL.reach) =>
-  [reach, -reach].map((d) => ({
-    x: x + Math.sin(yaw) * d,
-    z: z + Math.cos(yaw) * d,
-  }));
-
-type Push = { x: number; z: number } | null;
-/** How far a circle must move to leave each solid it overlaps. */
-function outOfCity(p: { x: number; z: number }, radius: number): Push {
-  const dx = p.x - CITY_CENTER.x;
-  const dz = p.z - CITY_CENTER.z;
-  const distance = Math.hypot(dx, dz) || 1;
-  const inside = WALL_RADIUS + radius - distance;
-  if (inside > 0)
-    return { x: (dx / distance) * inside, z: (dz / distance) * inside };
-  const beyond = distance + radius - SEA_RADIUS;
-  if (beyond > 0)
-    return { x: (-dx / distance) * beyond, z: (-dz / distance) * beyond };
-  return null;
-}
-// Pier stem and T-head, in quay-local coordinates.
-const PIER = [
-  { z: 0, halfWidth: 1.05, halfDepth: 2.1 },
-  { z: 1.6, halfWidth: 2.65, halfDepth: 0.55 },
+/** Pier stem and T-head, in quay-local coordinates. The stem runs back to the
+ *  sea wall, under the stairs. */
+const PIER = [rectangle(1.14, 2.6, -0.5), rectangle(2.7, 0.6, 1.6)];
+/** The last of the slipway lies under water, where a boat may float over it. */
+const SHALLOWS = 0.6;
+const TIMBER = [
+  ...HARBOR_DOCKS.flatMap(({ radius, angle }) =>
+    PIER.map((part) => placed(part, { ...cityPoint(radius, angle), yaw: angle })),
+  ),
+  placed(
+    rectangle(
+      SLIPWAY.halfWidth + 0.15,
+      (SLIPWAY.end - SHALLOWS - SLIPWAY.start) / 2,
+    ),
+    {
+      ...cityPoint((SLIPWAY.start + SLIPWAY.end - SHALLOWS) / 2, SLIPWAY.angle),
+      yaw: SLIPWAY.angle,
+    },
+  ),
 ];
-function outOfPiers(p: { x: number; z: number }, radius: number): Push {
-  for (const dock of HARBOR_DOCKS) {
-    const center = cityPoint(dock.radius, dock.angle);
-    const cos = Math.cos(dock.angle);
-    const sin = Math.sin(dock.angle);
-    const dx = p.x - center.x;
-    const dz = p.z - center.z;
-    const lx = dx * cos - dz * sin;
-    const lz = dx * sin + dz * cos;
-    for (const box of PIER) {
-      const nx = clamp(lx, -box.halfWidth, box.halfWidth);
-      const nz = clamp(lz, box.z - box.halfDepth, box.z + box.halfDepth);
-      let px = lx - nx;
-      let pz = lz - nz;
-      const distance = Math.hypot(px, pz);
-      if (distance >= radius) continue;
-      if (distance > 1e-6) {
-        px *= (radius - distance) / distance;
-        pz *= (radius - distance) / distance;
-      } else {
-        // Already inside the timber: leave by the nearest face.
-        const side = box.halfWidth - Math.abs(lx);
-        const end = box.halfDepth - Math.abs(lz - box.z);
-        px = side < end ? Math.sign(lx || 1) * (side + radius) : 0;
-        pz = side < end ? 0 : Math.sign(lz - box.z || 1) * (end + radius);
-      }
-      return { x: px * cos + pz * sin, z: -px * sin + pz * cos };
-    }
-  }
-  return null;
+const shipShapes = (ships: readonly Pose[], near: Point) =>
+  ships
+    .filter((s) => s && Math.hypot(s.x - near.x, s.z - near.z) < 4)
+    .map((s) => placed(SHIP, s));
+/** Most a boat is moved by contacts in one frame, so it never seems to jump. */
+const MOST = 0.35;
+/** How unwilling the boat is to be swung by a knock on one end. */
+const INERTIA = 0.85;
+/** Moves the boat out of a contact, swinging it if the touch is off-centre. */
+function fend(boat: Boat, hit: Contact) {
+  const lever = (hit.z - boat.z) * hit.nx - (hit.x - boat.x) * hit.nz;
+  const give = hit.depth / (1 + lever ** 2 / INERTIA);
+  boat.x += hit.nx * give;
+  boat.z += hit.nz * give;
+  boat.yaw += clamp((lever * give) / INERTIA, -0.06, 0.06);
 }
-function outOfShips(
-  p: { x: number; z: number },
-  radius: number,
-  ships: readonly Pose[],
-): Push {
-  for (const ship of ships)
-    for (const part of hullCircles(ship, 1.1)) {
-      const dx = p.x - part.x;
-      const dz = p.z - part.z;
-      const distance = Math.hypot(dx, dz) || 1e-6;
-      const overlap = radius + 0.9 - distance;
-      if (overlap > 0)
-        return { x: (dx / distance) * overlap, z: (dz / distance) * overlap };
-    }
-  return null;
+/** Slows the boat by how squarely it struck. Returns the force, 0 to 1. */
+function strike(boat: Boat, hit: Contact, share: number) {
+  const into =
+    -(hit.nx * Math.sin(boat.yaw) + hit.nz * Math.cos(boat.yaw)) *
+    Math.sign(boat.speed);
+  if (into <= 0) return 0;
+  const force = (into * Math.abs(boat.speed)) / TOP_SPEED;
+  // Glancing blows slide along; head-on ones stop the boat.
+  boat.speed *= Math.max(0, 1 - into * share);
+  return force;
+}
+function limit(boat: Boat, from: Point) {
+  const moved = Math.hypot(boat.x - from.x, boat.z - from.z);
+  if (moved <= MOST) return;
+  boat.x = from.x + ((boat.x - from.x) * MOST) / moved;
+  boat.z = from.z + ((boat.z - from.z) * MOST) / moved;
 }
 
 /** Advances the boat in place. Returns how hard it struck something, 0 to 1. */
@@ -210,35 +206,40 @@ export function stepBoat(
   boat.yaw += boat.rudder * bite * 1.55 * dt;
   boat.x += Math.sin(boat.yaw) * boat.speed * dt;
   boat.z += Math.cos(boat.yaw) * boat.speed * dt;
-  let impact = 0;
-  for (let pass = 0; pass < 4; pass++) {
-    let touched = false;
-    for (const end of [0, 1]) {
-      const at = hullCircles(boat)[end];
-      const push =
-        outOfCity(at, HULL.radius) ??
-        outOfPiers(at, HULL.radius) ??
-        outOfShips(at, HULL.radius, ships);
-      if (!push) continue;
-      touched = true;
-      boat.x += push.x;
-      boat.z += push.z;
-      const length = Math.hypot(push.x, push.z) || 1;
-      const ahead = { x: Math.sin(boat.yaw), z: Math.cos(boat.yaw) };
-      const into =
-        -((push.x / length) * ahead.x + (push.z / length) * ahead.z) *
-        Math.sign(boat.speed);
-      if (into > 0) {
-        impact = Math.max(impact, (into * Math.abs(boat.speed)) / TOP_SPEED);
-        // Glancing blows slide along; head-on ones stop the boat.
-        boat.speed *= Math.max(0, 1 - into * (pass ? 0.2 : 0.75));
-        // The end that struck is shouldered away, so a wall turns the bow.
-        const side = push.x * ahead.z - push.z * ahead.x;
-        boat.yaw += clamp(side * (end ? -1 : 1), -0.06, 0.06);
-      }
+  // The open sea has no wall: near the edge of the map the boat comes about.
+  const out = Math.hypot(boat.x, boat.z - CITY_CENTER.z);
+  if (out > SEA_RADIUS - 5) {
+    const outward = Math.atan2(boat.x, boat.z - CITY_CENTER.z);
+    const off = wrap(boat.yaw - outward);
+    const heading = boat.speed < 0 ? wrap(off + Math.PI) : off;
+    if (Math.abs(heading) < Math.PI / 2 + 0.3)
+      boat.yaw +=
+        (Math.sign(heading) || 1) * ((out - SEA_RADIUS + 5) / 5) * 2.6 * dt;
+    const beyond = out - (SEA_RADIUS - 1.6);
+    if (beyond > 0) {
+      boat.x -= Math.sin(outward) * beyond;
+      boat.z -= Math.cos(outward) * beyond;
     }
+  }
+  let impact = 0;
+  const from = { x: boat.x, z: boat.z };
+  const traffic = shipShapes(ships, boat);
+  for (let pass = 0; pass < 6; pass++) {
+    let touched = false;
+    const meet = (hit: Contact | null) => {
+      if (!hit || hit.depth < 1e-4) return;
+      touched = true;
+      fend(boat, hit);
+      impact = Math.max(impact, strike(boat, hit, pass ? 0.2 : 0.75));
+    };
+    if (out < WALL_RADIUS + 2)
+      meet(clearOfDisc(placed(LAUNCH, boat), CITY_CENTER, WALL_RADIUS));
+    for (const solid of [...TIMBER, ...traffic])
+      if (Math.hypot(solid[0].x - boat.x, solid[0].z - boat.z) < 10)
+        meet(clearOf(placed(LAUNCH, boat), solid));
     if (!touched) break;
   }
+  limit(boat, from);
   return impact;
 }
 
@@ -250,9 +251,10 @@ export function stepFloats(
   boat: Boat,
   dt: number,
   onStrike?: (float: Float, closing: number) => void,
+  ships: readonly Pose[] = [],
 ) {
   dt = Math.min(dt, 0.05);
-  const hull = [...hullCircles(boat), boat];
+  const hull = placed(LAUNCH, boat);
   const bvx = Math.sin(boat.yaw) * boat.speed;
   const bvz = Math.cos(boat.yaw) * boat.speed;
   let struck = 0;
@@ -264,27 +266,22 @@ export function stepFloats(
   };
   for (const f of floats) {
     if (f.broken) continue;
-    for (const part of hull) {
-      const dx = f.x - part.x;
-      const dz = f.z - part.z;
-      const distance = Math.hypot(dx, dz) || 1e-6;
-      const overlap = HULL.radius + RADIUS[f.kind] - distance;
-      if (overlap <= 0) continue;
-      const nx = dx / distance;
-      const nz = dz / distance;
-      f.x += nx * overlap;
-      f.z += nz * overlap;
-      const closing = (bvx - f.vx) * nx + (bvz - f.vz) * nz;
-      if (closing <= 0.05) continue;
-      knock(f, nx, nz, closing * 1.35);
-      if (closing > 1 && !f.hit) {
-        f.hit = true;
-        struck++;
-      }
-      f.broken = f.kind === 'crate' && closing > SMASH_SPEED;
-      if (closing > 1) onStrike?.(f, closing);
-      if (f.broken) break;
+    if (Math.hypot(f.x - boat.x, f.z - boat.z) > 2.2) continue;
+    // The contact says how the boat would leave; the float goes the other way.
+    const hit = clearOfDisc(hull, f, RADIUS[f.kind]);
+    if (!hit) continue;
+    const { nx, nz } = { nx: -hit.nx, nz: -hit.nz };
+    f.x += nx * hit.depth;
+    f.z += nz * hit.depth;
+    const closing = (bvx - f.vx) * nx + (bvz - f.vz) * nz;
+    if (closing <= 0.05) continue;
+    knock(f, nx, nz, closing * 1.35);
+    if (closing > 1 && !f.hit) {
+      f.hit = true;
+      struck++;
     }
+    f.broken = f.kind === 'crate' && closing > SMASH_SPEED;
+    if (closing > 1) onStrike?.(f, closing);
   }
   for (let i = 0; i < floats.length; i++)
     for (let j = i + 1; j < floats.length; j++) {
@@ -319,12 +316,26 @@ export function stepFloats(
     f.vz *= drag;
     f.x += f.vx * dt;
     f.z += f.vz * dt;
-    const push = outOfCity(f, RADIUS[f.kind]) ?? outOfPiers(f, RADIUS[f.kind]);
-    if (push) {
-      f.x += push.x;
-      f.z += push.z;
-      f.vx *= -0.4;
-      f.vz *= -0.4;
+    const radius = RADIUS[f.kind];
+    const bump = (nx: number, nz: number, depth: number) => {
+      f.x += nx * depth;
+      f.z += nz * depth;
+      const into = f.vx * nx + f.vz * nz;
+      if (into >= 0) return;
+      f.vx -= nx * into * 1.4;
+      f.vz -= nz * into * 1.4;
+    };
+    const dx = f.x - CITY_CENTER.x;
+    const dz = f.z - CITY_CENTER.z;
+    const out = Math.hypot(dx, dz) || 1;
+    if (out < WALL_RADIUS + radius)
+      bump(dx / out, dz / out, WALL_RADIUS + radius - out);
+    else if (out > SEA_RADIUS - radius)
+      bump(-dx / out, -dz / out, out - SEA_RADIUS + radius);
+    for (const solid of [...TIMBER, ...RAMP_SHAPES, ...shipShapes(ships, f)]) {
+      if (Math.hypot(solid[0].x - f.x, solid[0].z - f.z) > 10) continue;
+      const hit = clearOfDisc(solid, f, radius);
+      if (hit) bump(-hit.nx, -hit.nz, hit.depth);
     }
     f.tiltSpeed += -f.tilt * 26 * dt;
     f.tiltSpeed *= Math.exp(-1.7 * dt);
@@ -339,6 +350,9 @@ export const RAMPS: Pose[] = [0, 2, 4, 6].map((gate) => {
   const angle = GATES[gate] + Math.PI / 8;
   return { ...cityPoint(49, angle), yaw: angle + Math.PI / 2 };
 });
+const RAMP_SHAPES = RAMPS.map((ramp) =>
+  placed(rectangle(RAMP.width / 2 + 0.06, RAMP.length / 2 + 0.04), ramp),
+);
 export type Air = { height: number; rise: number; time: number };
 export const createAir = (): Air => ({ height: 0, rise: 0, time: 0 });
 const GRAVITY = 11;
@@ -358,15 +372,42 @@ export function rampHeight(p: { x: number; z: number }) {
  *  this step. Returns the landing speed, or -1 when a ramp's side stopped it. */
 export function stepAir(air: Air, boat: Boat, from: Pose, dt: number) {
   dt = Math.min(dt, 0.05);
+  let blow = 0;
+  // The sides and the tall end are solid to every part of the hull. Running up
+  // from the low end, the bow is over higher planks without having hit them.
+  RAMPS.forEach((ramp, i) => {
+    if (Math.hypot(boat.x - ramp.x, boat.z - ramp.z) > 5) return;
+    const hull = placed(LAUNCH, boat);
+    const slope = RAMP.height / RAMP.length;
+    const climbing = Math.max(0, Math.cos(boat.yaw - ramp.yaw));
+    const inside = hull.some((p) => {
+      const reach = Math.max(
+        0,
+        (p.x - boat.x) * Math.sin(ramp.yaw) +
+          (p.z - boat.z) * Math.cos(ramp.yaw),
+      );
+      return (
+        rampHeight(p) > air.height + 0.25 + (climbing > 0.7 ? reach * slope : 0)
+      );
+    });
+    // A corner of the ramp can also be inside the hull.
+    const cornered = RAMP_SHAPES[i].some(
+      (p, corner) =>
+        // The first and last corners are the tall ones.
+        (corner === 0 || corner === 3) &&
+        RAMP.height > air.height + 0.25 + (climbing > 0.7 ? slope * 1.5 : 0) &&
+        nearestEdge(hull, p).inside,
+    );
+    if (!inside && !cornered) return;
+    const hit = clearOf(hull, RAMP_SHAPES[i]);
+    if (!hit) return;
+    const at = { x: boat.x, z: boat.z };
+    fend(boat, hit);
+    limit(boat, at);
+    blow = Math.max(blow, strike(boat, hit, 0.75) * TOP_SPEED);
+  });
+  if (blow > 1) return -1;
   const surface = rampHeight(boat);
-  if (surface > air.height + 0.4) {
-    // The sides and the tall end are solid.
-    boat.x = from.x;
-    boat.z = from.z;
-    const blow = Math.abs(boat.speed);
-    boat.speed *= -0.25;
-    return blow > 1 ? -1 : 0;
-  }
   if (surface > 0 && air.height <= surface + 0.02) {
     air.rise = dt > 0 ? Math.max(0, (surface - rampHeight(from)) / dt) : 0;
     // The first step on or a sideways slip is not a launch.

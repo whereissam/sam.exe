@@ -15,15 +15,19 @@ export const CITY_STAIRS = [
 ];
 export const CITY_FOUNTAIN = { x: 0, z: -18, y: 7, radius: 2.2 };
 export const CITY_WATER_ANGLES = [0.22, 0.22 + Math.PI * 2 / 3, 4.55] as const;
+/** Footprint of a palazzo, balconies and side trees included. */
+export const HOME_RADIUS = 2.05;
+/** Houses stand in rows between the water corridors, each a car's width and a
+ *  bit from the next, so every alley can be driven through. */
+const homeRow = (first: number, step: number, count: number) =>
+  Array.from({ length: count }, (_, i) => first + i * step);
 export const CITY_HOMES = [
-  ...Array.from({ length: 16 }, (_, i) => {
-    const angle = 1.45 + i * (Math.PI * 2 - 2.9) / 15;
-    return { ...cityPoint(23.5 + (i % 3) * 0.65, angle), y: 0, variant: i, angle: angle + Math.PI };
-  }),
-  ...Array.from({ length: 9 }, (_, i) => {
-    const angle = 1.6 + i * (Math.PI * 2 - 3.2) / 8;
-    return { ...cityPoint(12, angle), y: 3.5, variant: i + 2, angle: angle + Math.PI };
-  }),
+  ...[...homeRow(1.432, .236, 4), ...homeRow(2.488, .236, 9), 4.76].map((angle, i) => (
+    { ...cityPoint(23.5 + (i % 3) * 0.35, angle), y: 0, variant: i, angle: angle + Math.PI }
+  )),
+  ...[...homeRow(1.57, .459, 2), ...homeRow(2.71, .48, 4)].map((angle, i) => (
+    { ...cityPoint(12.4, angle), y: 3.5, variant: i + 3, angle: angle + Math.PI }
+  )),
 ].filter(home => {
   // Reserve three water corridors through the residential rings.
   const dx=home.x-CITY_CENTER.x, dz=home.z-CITY_CENTER.z;
@@ -37,7 +41,8 @@ export const CITY_HOMES = [
 export const CITY_TREES = [-1, 1].flatMap(side =>
   // The left palm stands aside so its crown does not hide the skittles.
   // Likewise the far left tree, which stood right in front of the koi pond.
-  (side < 0 ? [0.21, 0.7, 0.95] : [0.36, 0.7, 1.23]).map(a => ({ ...cityPoint(25.5, side * a), y: 0 })),
+  // Trees beside an exhibit or the windmill leave a car's width to spare.
+  (side < 0 ? [0.21, 0.82, 0.95] : [0.36, 0.7, 0.9]).map(a => ({ ...cityPoint(25.2, side * a), y: 0 })),
 );
 export const CITY_CANALS = [
   { inner: 14, outer: 16, y: -0.15 },

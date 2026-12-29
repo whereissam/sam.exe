@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { roomObjectById, type RoomObjectId } from '@/components/room/room-data';
 import { roomViews, type RoomView } from '@/components/room/room-views';
 import { shelfBooks } from '@/components/room/books';
+import { keyName } from '@/lib/key-name';
 
 const RoomScene = lazy(() => import('@/components/room/RoomScene'));
 const RoomBookshelf = lazy(() => import('@/components/room/RoomBookshelf'));
@@ -101,18 +102,18 @@ export default function RoomPage() {
         return;
       }
       if (selected === 'robot') return;
-      if (event.key.toLowerCase() === 'e' && nearby) {
+      if (keyName(event) === 'e' && nearby) {
         inspect(nearby);
         return;
       }
-      const key = event.key.toLowerCase();
+      const key = keyName(event);
       if (!['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) return;
       event.preventDefault();
       keys.current.add(key);
       setMoving(true);
     }
     function up(event: KeyboardEvent) {
-      keys.current.delete(event.key.toLowerCase());
+      keys.current.delete(keyName(event));
       setMoving(keys.current.size > 0);
     }
     function clear() {

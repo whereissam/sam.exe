@@ -39,7 +39,7 @@ export function CollectibleSparks({
       if (
         (allowProximity?.current ?? true) &&
         Math.hypot(player.current.x - spark.x, player.current.z - spark.z) <
-        0.65
+        1.1
       )
         take(spark);
       const mesh = meshes.current[index];

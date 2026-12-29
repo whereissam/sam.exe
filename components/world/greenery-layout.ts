@@ -40,10 +40,12 @@ function ring(inner: number, outer: number, from: number, to: number, y: number)
 export const LAWNS: Lawn[] = [
   ...ring(21.4, 26.4, 1.33, Math.PI * 2 - 1.43, 0),
   ...ring(10.2, 13.4, 1.56, Math.PI * 2 - 1.56, 3.5),
-  { inner: 17.6, outer: 21.4, from: 0.52, to: 0.82, y: 0 },
+  { inner: 18.8, outer: 21.4, from: 0.52, to: 0.82, y: 0 },
   { inner: 23.4, outer: 26.4, from: 0.4, to: 0.76, y: 0 },
-  { inner: 17.6, outer: 19.4, from: -0.82, to: -0.34, y: 0 },
-  { inner: 23.4, outer: 26.4, from: -0.49, to: -0.16, y: 0 },
+  { inner: 18.7, outer: 20.2, from: -0.82, to: -0.46, y: 0 },
+  // Split by the drive down to the slipway.
+  { inner: 23.4, outer: 26.4, from: -0.51, to: -0.42, y: 0 },
+  { inner: 23.4, outer: 26.4, from: -0.24, to: -0.14, y: 0 },
   { inner: 23.4, outer: 26.4, from: -0.95, to: -0.8, y: 0 },
 ];
 
@@ -53,7 +55,8 @@ export const HOME_TREES: Tree[] = CITY_HOMES.flatMap((home, i) =>
   [-1, 1]
     .filter((side) => (i + side) % 3 !== 0)
     .map((side) => {
-      const x = side * 1.7;
+      // Close to the wall, which leaves the alley beside it clear for the car.
+      const x = side * (1.36 + (home.variant % 3) * 0.14);
       const z = 0.45;
       return {
         x: home.x + x * Math.cos(home.angle) + z * Math.sin(home.angle),

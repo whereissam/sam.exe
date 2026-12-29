@@ -92,12 +92,14 @@ const fragmentShader = `
       float near = 1.0 - smoothstep(14.0, 60.0, away);
       float glint = noise(p * 3.1 + time * 0.9) * noise(p * 4.7 - time * 0.7 + 5.0);
       color += smoothstep(0.54, 0.68, glint) * smoothstep(0.55, 0.95, roll) * near * mix(vec3(0.55, 0.5, 0.36), vec3(0.12, 0.17, 0.28), night);
+      // From the road there is no hull in the water to shade.
+      float wet = step(boat.z, 1.5);
       float lift = clamp(bow.z / 2.5, 0.0, 1.0);
       vec2 local = vec2(dot(off, vec2(bow.y, -bow.x)) / (0.95 + lift), dot(off, bow.xy) / (1.75 + lift));
       float hull = length(local);
-      color *= 1.0 - (1.0 - smoothstep(0.5, 1.25 + lift, hull)) * mix(0.42, 0.3, lift);
+      color *= 1.0 - (1.0 - smoothstep(0.5, 1.25 + lift, hull)) * mix(0.42, 0.3, lift) * wet;
       float lace = smoothstep(0.86, 0.98, hull) * smoothstep(1.3, 1.08, hull + noise(p * 3.0 + time) * 0.22);
-      color = mix(color, mix(vec3(0.93, 0.99, 0.97), vec3(0.4, 0.55, 0.72), night), lace * 0.8 * (1.0 - lift));
+      color = mix(color, mix(vec3(0.93, 0.99, 0.97), vec3(0.4, 0.55, 0.72), night), lace * 0.8 * (1.0 - lift) * wet);
     }
 
     // The sea dissolves into the same haze as the sky before its mesh ends.

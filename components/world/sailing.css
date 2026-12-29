@@ -1,4 +1,3 @@
-.sail-invite,
 .sail-dock {
   display: inline-flex;
   align-items: center;
@@ -16,17 +15,12 @@
   cursor: pointer;
   box-shadow: 0 4px 18px #18343b22;
 }
-.sail-invite:hover,
 .sail-dock:hover {
   background: #45686e;
 }
-.sail-invite:focus-visible,
 .sail-dock:focus-visible {
   outline: 2px solid #e9c98b;
   outline-offset: 4px;
-}
-.sail-invite:disabled {
-  visibility: hidden;
 }
 .sail-hud {
   position: absolute;
@@ -179,4 +173,13 @@
   .sail-boost {
     display: block;
   }
+}
+
+/* Clear of the button that opens an exhibit. */
+.sail-hint.is-land {
+  bottom: 84px;
+}
+/* Ashore only the boost gauge is left, so the island stays the subject. */
+.sail-hud.is-land {
+  padding: 7px 10px;
 }

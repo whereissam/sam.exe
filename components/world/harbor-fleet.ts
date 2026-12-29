@@ -154,6 +154,15 @@ export function initialFleet(): VesselState[] {
     velocity: vesselDock(spec) ? 0 : Math.abs(spec.speed) * spec.radius,
   }));
 }
+/** True while the visitor's boat lies in a ship's way: working boats give way
+ *  rather than shoving it along or pinning it against a quay. */
+export function givesWay(ship: Pose, boat: { x: number; z: number }) {
+  const dx = boat.x - ship.x;
+  const dz = boat.z - ship.z;
+  const ahead = dx * Math.sin(ship.yaw) + dz * Math.cos(ship.yaw);
+  const aside = dx * Math.cos(ship.yaw) - dz * Math.sin(ship.yaw);
+  return ahead > 0.6 && ahead < 5 && Math.abs(aside) < 2.2;
+}
 export const UNLOAD_SECONDS = 12;
 export function commandVessel(
   spec: VesselSpec,

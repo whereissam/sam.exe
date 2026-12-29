@@ -24,7 +24,6 @@ import {
   Plus,
   Minus,
   SlidersHorizontal,
-  Anchor,
 } from 'lucide-react';
 import Link from 'next/link';
 import './island.css';
@@ -49,6 +48,7 @@ import {
   type Lighting,
 } from '@/components/world/daily-routine';
 import type { Action, Gesture } from '@/components/world/Companions';
+import { keyName } from '@/lib/key-name';
 const PerformancePanel = lazy(
   () => import('@/components/performance/PerformancePanel'),
 );
@@ -98,7 +98,6 @@ export default function Home() {
   } = passport;
   const [showMovement, setShowMovement] = useState(false);
   const [sailing, setSailing] = useState(false);
-  const [sailRequest, setSailRequest] = useState(0);
   const islandMenu = useRef<HTMLDetailsElement>(null);
   const [zoomCommand, setZoomCommand] = useState({ direction: 0, sequence: 0 });
   function zoom(direction: number) {
@@ -144,7 +143,7 @@ export default function Home() {
   const [localTime, setLocalTime] = useState<Date | null>(null);
   // Holds the visitor's remembered choice, or null to follow their local hour.
   const lighting = useRef<Lighting | null>(null);
-  const [lightingMode,setLightingMode]=useState<Lighting|null>(null);
+  const [lightingMode, setLightingMode] = useState<Lighting | null>(null);
   const routine = routineAtHour(localTime?.getHours() ?? 12);
   useEffect(() => {
     // Restore a remembered choice first, so the clock below does not overrule it.
@@ -301,9 +300,10 @@ export default function Home() {
       }
       if (selected || passportOpen || !ready || target?.closest('dialog'))
         return;
-      if (['INPUT', 'TEXTAREA', 'BUTTON'].includes(target?.tagName ?? ''))
-        return;
-      const key = e.key.toLowerCase();
+      if (target?.closest('input, textarea, select')) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // A button that was just clicked keeps focus; only Enter is its own.
+      const key = keyName(e);
       if (
         [
           'w',
@@ -320,11 +320,15 @@ export default function Home() {
         keys.current.add(key);
         setMoving(true);
       }
-      if (key === 'b' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
-        setSailRequest((value) => value + 1);
-      // Afloat, only the helm answers; Escape docks.
+      // Afloat, only the helm answers; Escape goes back to land.
       if (sailing) return;
-      if (key === 'e' && near) select(near);
+      const enter =
+        key === 'enter' &&
+        !target?.closest('button, a, summary, [role=button]');
+      if ((key === 'e' || enter) && near && !e.repeat) {
+        select(near);
+        return;
+      }
       // The island now owns these actions, so keep a keyboard path to each one.
       if (key === 'q') setCharacter((c) => (c === 'sam' ? 'companion' : 'sam'));
       if (key === 'p') {
@@ -336,7 +340,7 @@ export default function Home() {
       if (key in emote) perform(emote[key as unknown as keyof typeof emote]);
     }
     const up = (e: KeyboardEvent) => {
-      keys.current.delete(e.key.toLowerCase());
+      keys.current.delete(keyName(e));
       setMoving(keys.current.size > 0);
     };
     const clear = () => {
@@ -354,7 +358,7 @@ export default function Home() {
   }, [near, selected, ready, passportOpen, sailing]);
   return (
     <main
-      className={`world-page ${night ? 'night' : ''} ${ready || !initialized ? 'has-world' : 'lite-mode'} ${selected ? 'has-detail' : ''} ${sailing ? 'is-sailing' : ''}`}
+      className={`world-page ${night ? 'night' : ''} ${ready || !initialized ? 'has-world' : 'lite-mode'} ${selected ? 'has-detail' : ''} ${ready ? 'is-sailing' : ''}`}
     >
       <header className="masthead">
         <Link href="/" className="brand">
@@ -443,7 +447,6 @@ export default function Home() {
                       setSailing(value);
                       setMoving(false);
                     }}
-                    sailRequest={sailRequest}
                     visitedCount={visited.length}
                     action={action}
                     lowPower={mobile}
@@ -542,19 +545,6 @@ export default function Home() {
                 Sam’s room
                 <ArrowUpRight size={13} />
               </Link>
-              {!sailing && (
-                <button
-                  onClick={() => {
-                    if (islandMenu.current) islandMenu.current.open = false;
-                    // Focus left on a hidden menu item would swallow the helm keys.
-                    (document.activeElement as HTMLElement | null)?.blur();
-                    setSailRequest((value) => value + 1);
-                  }}
-                >
-                  Take the boat out
-                  <Anchor size={13} />
-                </button>
-              )}
             </nav>
             <div className="scene-tools" aria-label="View controls">
               <button
@@ -572,17 +562,36 @@ export default function Home() {
                 <Minus size={18} />
               </button>
               <button
-                aria-label={`Lighting: ${lightingMode??'automatic'}. Switch to ${lightingMode===null?'day':lightingMode==='day'?'night':'automatic'}`}
-                title={`Lighting: ${lightingMode??'automatic (local time)'}`}
+                aria-label={`Lighting: ${lightingMode ?? 'automatic'}. Switch to ${lightingMode === null ? 'day' : lightingMode === 'day' ? 'night' : 'automatic'}`}
+                title={`Lighting: ${lightingMode ?? 'automatic (local time)'}`}
                 onClick={() => {
-                  const next:Lighting|null=lightingMode===null?'day':lightingMode==='day'?'night':null;
-                  lighting.current=next;setLightingMode(next);
-                  setNight(next ? next==='night' : isNightLightingHour(new Date().getHours()));
-                  try { if(next)localStorage.setItem(LIGHTING_KEY,next);else localStorage.removeItem(LIGHTING_KEY); } catch {}
+                  const next: Lighting | null =
+                    lightingMode === null
+                      ? 'day'
+                      : lightingMode === 'day'
+                        ? 'night'
+                        : null;
+                  lighting.current = next;
+                  setLightingMode(next);
+                  setNight(
+                    next
+                      ? next === 'night'
+                      : isNightLightingHour(new Date().getHours()),
+                  );
+                  try {
+                    if (next) localStorage.setItem(LIGHTING_KEY, next);
+                    else localStorage.removeItem(LIGHTING_KEY);
+                  } catch {}
                 }}
               >
                 {night ? <Moon size={18} /> : <Sun size={18} />}
-                <span style={{fontSize:10}}>{lightingMode===null?'Auto':lightingMode==='day'?'Day':'Night'}</span>
+                <span style={{ fontSize: 10 }}>
+                  {lightingMode === null
+                    ? 'Auto'
+                    : lightingMode === 'day'
+                      ? 'Day'
+                      : 'Night'}
+                </span>
               </button>
               <SoundToggle />
               <button
@@ -670,7 +679,9 @@ export default function Home() {
             <p className="island-help">
               Drag to look around · Scroll or pinch to zoom
               <br />
-              Tap the ground to walk · Tap a landmark to enter
+              WASD or arrows to drive · Tap a landmark to enter
+              <br />
+              Take the striped slipway to turn the car into a boat
             </p>
           </div>
         </details>
@@ -679,11 +690,6 @@ export default function Home() {
         <span>THE CURIOSITY ISLAND</span>
         <small>Somewhere between code & possibility</small>
       </div>
-      {ready && sceneLoaded && !sailing && (
-        <p className="island-entry-hint" aria-hidden="true">
-          Drag to look around · Tap a landmark to enter
-        </p>
-      )}
       {near && !selected && (
         <button className="interact" onClick={() => select(near)}>
           <kbd>E</kbd> {near.id === 'robotics' ? 'Enter' : 'Explore'}{' '}
@@ -755,7 +761,7 @@ export default function Home() {
           </footer>
         </>
       )}
-      {ready && (showMovement || (sailing && touch)) && (
+      {ready && (showMovement || touch) && (
         <div className="touch-controls" aria-label="Movement controls">
           {[
             ['w', ArrowUp],

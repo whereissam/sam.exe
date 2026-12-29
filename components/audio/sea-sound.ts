@@ -9,10 +9,12 @@ export type SeaState = {
   throttle: number;
   boost: boolean;
   airborne: boolean;
+  /** On wheels: tyres on stone instead of water along the hull. */
+  land?: boolean;
 };
 
 /** How the engine and water should sound for what the boat is doing. */
-export function seaMix({ effort, throttle, boost, airborne }: SeaState) {
+export function seaMix({ effort, throttle, boost, airborne, land }: SeaState) {
   const way = Math.min(1.6, Math.abs(effort));
   const load = Math.abs(throttle);
   return {
@@ -20,8 +22,9 @@ export function seaMix({ effort, throttle, boost, airborne }: SeaState) {
     pitch: 44 + way * 50 + load * 9 + (boost ? 16 : 0) + (airborne ? 34 : 0),
     engine: 0.2 + load * 0.2 + way * 0.1,
     tone: 240 + way * 620 + load * 260 + (boost ? 700 : 0),
-    rush: airborne ? 0.02 : way * 0.42,
-    rushTone: 500 + way * 1300,
+    rush: airborne ? 0.02 : way * (land ? 0.16 : 0.42),
+    rushTone: land ? 260 + way * 420 : 500 + way * 1300,
+    swell: land ? 0.02 : 0.16,
     wind: Math.max(0, way - 0.5) * 0.22 + (airborne ? 0.2 : 0),
   };
 }
@@ -82,6 +85,7 @@ export function buildSea(context: BaseAudioContext, output: AudioNode) {
       ease(rush.gain.gain, mix.rush, 0.15);
       ease(rush.filter.frequency, mix.rushTone);
       ease(wind.gain.gain, mix.wind, 0.2);
+      ease(swell.gain.gain, mix.swell, 0.4);
     },
     hit(kind: SeaHit, force: number) {
       const f = Math.max(0.15, Math.min(1, force));
