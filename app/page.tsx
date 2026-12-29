@@ -48,6 +48,7 @@ import {
   type Lighting,
 } from '@/components/world/daily-routine';
 import type { Action, Gesture } from '@/components/world/Companions';
+import { keyName } from '@/lib/key-name';
 const PerformancePanel = lazy(
   () => import('@/components/performance/PerformancePanel'),
 );
@@ -142,7 +143,7 @@ export default function Home() {
   const [localTime, setLocalTime] = useState<Date | null>(null);
   // Holds the visitor's remembered choice, or null to follow their local hour.
   const lighting = useRef<Lighting | null>(null);
-  const [lightingMode,setLightingMode]=useState<Lighting|null>(null);
+  const [lightingMode, setLightingMode] = useState<Lighting | null>(null);
   const routine = routineAtHour(localTime?.getHours() ?? 12);
   useEffect(() => {
     // Restore a remembered choice first, so the clock below does not overrule it.
@@ -299,9 +300,10 @@ export default function Home() {
       }
       if (selected || passportOpen || !ready || target?.closest('dialog'))
         return;
-      if (['INPUT', 'TEXTAREA', 'BUTTON'].includes(target?.tagName ?? ''))
-        return;
-      const key = e.key.toLowerCase();
+      if (target?.closest('input, textarea, select')) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // A button that was just clicked keeps focus; only Enter is its own.
+      const key = keyName(e);
       if (
         [
           'w',
@@ -320,7 +322,13 @@ export default function Home() {
       }
       // Afloat, only the helm answers; Escape goes back to land.
       if (sailing) return;
-      if (key === 'e' && near) select(near);
+      const enter =
+        key === 'enter' &&
+        !target?.closest('button, a, summary, [role=button]');
+      if ((key === 'e' || enter) && near && !e.repeat) {
+        select(near);
+        return;
+      }
       // The island now owns these actions, so keep a keyboard path to each one.
       if (key === 'q') setCharacter((c) => (c === 'sam' ? 'companion' : 'sam'));
       if (key === 'p') {
@@ -332,7 +340,7 @@ export default function Home() {
       if (key in emote) perform(emote[key as unknown as keyof typeof emote]);
     }
     const up = (e: KeyboardEvent) => {
-      keys.current.delete(e.key.toLowerCase());
+      keys.current.delete(keyName(e));
       setMoving(keys.current.size > 0);
     };
     const clear = () => {
@@ -554,17 +562,36 @@ export default function Home() {
                 <Minus size={18} />
               </button>
               <button
-                aria-label={`Lighting: ${lightingMode??'automatic'}. Switch to ${lightingMode===null?'day':lightingMode==='day'?'night':'automatic'}`}
-                title={`Lighting: ${lightingMode??'automatic (local time)'}`}
+                aria-label={`Lighting: ${lightingMode ?? 'automatic'}. Switch to ${lightingMode === null ? 'day' : lightingMode === 'day' ? 'night' : 'automatic'}`}
+                title={`Lighting: ${lightingMode ?? 'automatic (local time)'}`}
                 onClick={() => {
-                  const next:Lighting|null=lightingMode===null?'day':lightingMode==='day'?'night':null;
-                  lighting.current=next;setLightingMode(next);
-                  setNight(next ? next==='night' : isNightLightingHour(new Date().getHours()));
-                  try { if(next)localStorage.setItem(LIGHTING_KEY,next);else localStorage.removeItem(LIGHTING_KEY); } catch {}
+                  const next: Lighting | null =
+                    lightingMode === null
+                      ? 'day'
+                      : lightingMode === 'day'
+                        ? 'night'
+                        : null;
+                  lighting.current = next;
+                  setLightingMode(next);
+                  setNight(
+                    next
+                      ? next === 'night'
+                      : isNightLightingHour(new Date().getHours()),
+                  );
+                  try {
+                    if (next) localStorage.setItem(LIGHTING_KEY, next);
+                    else localStorage.removeItem(LIGHTING_KEY);
+                  } catch {}
                 }}
               >
                 {night ? <Moon size={18} /> : <Sun size={18} />}
-                <span style={{fontSize:10}}>{lightingMode===null?'Auto':lightingMode==='day'?'Day':'Night'}</span>
+                <span style={{ fontSize: 10 }}>
+                  {lightingMode === null
+                    ? 'Auto'
+                    : lightingMode === 'day'
+                      ? 'Day'
+                      : 'Night'}
+                </span>
               </button>
               <SoundToggle />
               <button

@@ -69,6 +69,7 @@ import {
   type AtlasCountry,
   type AtlasObstacle,
 } from '../world/photo-atlas';
+import { keyName } from '@/lib/key-name';
 
 const countries = countriesFromPhotos(stories.photos, stories.journeys);
 const labelY = labelHeights(countries);
@@ -582,7 +583,7 @@ export default function PhotoAtlas({
       if (event.defaultPrevented || note || !active) return;
       if ((event.target as HTMLElement).closest('input, textarea, select'))
         return;
-      const key = event.key.toLowerCase();
+      const key = keyName(event);
       if (
         [
           'w',
@@ -601,7 +602,7 @@ export default function PhotoAtlas({
       if (key === 'e' && near) enter(near);
     };
     const up = (event: KeyboardEvent) =>
-      keys.current.delete(event.key.toLowerCase());
+      keys.current.delete(keyName(event));
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', clear);

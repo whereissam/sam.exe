@@ -49,6 +49,10 @@ import {
   worldToPlatform,
 } from './railway';
 import { createHold } from './hold';
+import { keyName } from '@/lib/key-name';
+
+const held = (e: KeyboardEvent) =>
+  e.key.startsWith('Arrow') ? e.key : keyName(e);
 type Vec = [number, number, number];
 type Props = {
   character: Character;
@@ -797,7 +801,7 @@ function World(props: Props) {
           'ArrowDown',
           'ArrowLeft',
           'ArrowRight',
-        ].includes(e.key)
+        ].includes(held(e))
       ) {
         e.preventDefault();
         if (
@@ -810,7 +814,7 @@ function World(props: Props) {
         latest.current.onAutoChange(false);
         operation.current = null;
         openingView.current = false;
-        keys.current.add(e.key);
+        keys.current.add(held(e));
         path.current = [];
         pending.current = null;
         invalidate();
@@ -823,7 +827,7 @@ function World(props: Props) {
       }
     };
     const up = (e: KeyboardEvent) => {
-      keys.current.delete(e.key);
+      keys.current.delete(held(e));
       if (e.code === 'Space') {
         space.current = false;
         invalidate();

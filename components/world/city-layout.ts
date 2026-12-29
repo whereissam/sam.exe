@@ -37,7 +37,8 @@ export const CITY_HOMES = [
 export const CITY_TREES = [-1, 1].flatMap(side =>
   // The left palm stands aside so its crown does not hide the skittles.
   // Likewise the far left tree, which stood right in front of the koi pond.
-  (side < 0 ? [0.21, 0.7, 0.95] : [0.36, 0.7, 1.23]).map(a => ({ ...cityPoint(25.5, side * a), y: 0 })),
+  // Trees beside an exhibit or the windmill leave a car's width to spare.
+  (side < 0 ? [0.21, 0.82, 0.95] : [0.36, 0.7, 0.9]).map(a => ({ ...cityPoint(25.5, side * a), y: 0 })),
 );
 export const CITY_CANALS = [
   { inner: 14, outer: 16, y: -0.15 },

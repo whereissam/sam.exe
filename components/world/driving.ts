@@ -44,7 +44,7 @@ export const WATERLINE = SEA_LEVEL - 0.28;
 /** Facing the skittles, so the first press of "forward" already does something. */
 export const CAR_START: Pose = { x: -0.2, z: 2, yaw: -Math.PI / 2 };
 
-/** Ramps winding up the ring canals, because the stairs are far too steep.
+/** Ramps winding up the ring canals: the gentle way up, next to the stairs.
  *  Together they zigzag from the harbour street to the summit. Each climbs
  *  between `from` and `to`, then runs level to `end` for turning off. */
 export const CITY_RAMPS = [
@@ -53,7 +53,8 @@ export const CITY_RAMPS = [
     outer: 16.4,
     from: 0.12,
     to: -0.52,
-    end: -0.86,
+    // Stops short of the staircase, so its planters leave the top step clear.
+    end: -0.78,
     low: 0,
     high: 3.5,
   },
@@ -98,6 +99,23 @@ export const RAMP_STOPS = CITY_RAMPS.flatMap((r) =>
     };
   }),
 );
+/** The staircase whose flight a point is on, or whose foot it is just before. */
+function flightAt(p: Point, before = 0) {
+  for (const s of CITY_STAIRS) {
+    const { along, across } = local(p, s.angle);
+    if (
+      along >= s.inner &&
+      along <= s.outer + before &&
+      Math.abs(across) <= s.width / 2 + (along > s.outer ? 0.9 : 0.3)
+    )
+      return { stair: s, along, across };
+  }
+  return null;
+}
+/** Stairs look like a way up, so they are one: wheels climb this much steeper. */
+const STAIR_SLOPE = 1.75;
+/** Ground speed on a flight. The slope is twice as long as it is on the map. */
+const STAIR_PACE = 0.45;
 export const slipwayPoint = (along: number): Point =>
   cityPoint(along, SLIPWAY.angle);
 export function onSlipway(p: Point, margin = 0) {
@@ -129,17 +147,12 @@ export function driveHeight(p: Point): number | null {
     if (t >= 0 && t <= top)
       return ramp.low + (ramp.high - ramp.low) * Math.min(1, t);
   }
-  for (const s of CITY_STAIRS) {
-    const { along, across } = local(p, s.angle);
-    if (
-      along >= s.inner &&
-      along <= s.outer &&
-      Math.abs(across) <= s.width / 2 + 0.3
-    )
-      return (
-        s.yStart +
-        ((s.outer - along) / (s.outer - s.inner)) * (s.yEnd - s.yStart)
-      );
+  const flight = flightAt(p);
+  if (flight) {
+    const { stair: s, along } = flight;
+    return (
+      s.yStart + ((s.outer - along) / (s.outer - s.inner)) * (s.yEnd - s.yStart)
+    );
   }
   const terrace = CITY_TERRACES.find(
     (t) => radius >= t.inner && radius <= t.outer,
@@ -185,7 +198,7 @@ export const slideSpeed = (car: Car) =>
 
 const PROBES = Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6);
 /** Moves the car out of walls and props. Returns how hard it hit, 0 to 1. */
-function resolve(car: Car) {
+function resolve(car: Car, dt: number) {
   let impact = 0;
   const shove = (nx: number, nz: number, depth: number) => {
     car.x += nx * depth;
@@ -212,6 +225,32 @@ function resolve(car: Car) {
       );
     }
   }
+  // Rails keep the car on a flight, and a near miss at the foot is drawn in:
+  // lining up exactly is no fun with a wall on either side.
+  const flight = flightAt(car, 1.4);
+  let climbing = false;
+  if (flight) {
+    const { stair, along, across } = flight;
+    const room = stair.width / 2 - CAR_RADIUS;
+    const over = Math.abs(across) - room;
+    const facing = -Math.cos(car.yaw - stair.angle);
+    const onFlight = along <= stair.outer;
+    const between =
+      Math.abs(car.y - (driveHeight(car) ?? -99)) < STEP &&
+      (onFlight || facing > 0.5);
+    climbing = between && over < 0.45;
+    // Someone steering away wants whatever is beside the stairs instead.
+    const leaving = -car.steer * Math.sign(across) > 0.25;
+    if (
+      over > 0 &&
+      between &&
+      (onFlight || (!leaving && forwardSpeed(car) > 0.2))
+    ) {
+      const side = -Math.sign(across) * Math.min(over, 4 * dt);
+      car.x += Math.cos(stair.angle) * side;
+      car.z -= Math.sin(stair.angle) * side;
+    }
+  }
   for (let pass = 0; pass < 4; pass++) {
     let clear = true;
     for (const o of CAR_OBSTACLES) {
@@ -229,7 +268,7 @@ function resolve(car: Car) {
       const nz = Math.cos(a);
       const tall = (d: number) =>
         (driveHeight({ x: car.x + nx * d, z: car.z + nz * d }) ?? -99) >
-        car.y + STEP;
+        car.y + STEP + (climbing ? d * STAIR_SLOPE : 0);
       if (!tall(CAR_RADIUS)) continue;
       let low = 0;
       let high = CAR_RADIUS;
@@ -292,16 +331,18 @@ export function stepCar(car: Car, wheel: Wheel, delta: number): DriveEvent {
     car.vx -= Math.cos(car.yaw) * held;
     car.vz += Math.sin(car.yaw) * held;
   }
-  car.x += car.vx * dt;
-  car.z += car.vz * dt;
-  const impact = resolve(car);
+  const pace = car.grounded && flightAt(car) ? STAIR_PACE : 1;
+  car.x += car.vx * dt * pace;
+  car.z += car.vz * dt * pace;
+  const impact = resolve(car, dt);
 
   const ground = driveHeight(car);
   let landing = 0;
   if (car.grounded) {
     const drop = car.y - (ground ?? -99);
     // Wheels follow a slope down, but not over an edge.
-    if (drop > 0.12 + Math.hypot(car.vx, car.vz) * dt * 0.9) {
+    const slope = flightAt(car) || pace < 1 ? STAIR_SLOPE + 0.1 : 0.9;
+    if (drop > 0.12 + Math.hypot(car.vx, car.vz) * dt * slope) {
       car.grounded = false;
     } else {
       const rise = (ground! - car.y) / dt;

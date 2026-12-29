@@ -16,7 +16,7 @@ import {
   slipwayPoint,
   stepCar,
 } from './driving';
-import { cityPoint } from './city-layout';
+import { CITY_STAIRS, CITY_TREES, cityPoint } from './city-layout';
 import { districts } from './districts';
 import { stepBoat } from './sailing';
 import { createToys, stepToys } from './toys';
@@ -80,16 +80,49 @@ test('both ramps carry the car from the street to the summit', () => {
   expect(follow(car, [cityPoint(17.2, 0.2), ...climb(CITY_RAMPS[0])])).toBe(
     true,
   );
-  expect(follow(car, [cityPoint(12.4, -0.85), cityPoint(11, -1.15)])).toBe(
+  expect(follow(car, [cityPoint(12.4, -0.85), cityPoint(10.4, -1.05)])).toBe(
     true,
   );
   expect(car.y).toBeCloseTo(3.5);
-  expect(follow(car, climb(CITY_RAMPS[1]))).toBe(true);
+  // Line up with the mouth: the staircase right beside it can be driven too.
+  expect(follow(car, climb(CITY_RAMPS[1]).slice(1))).toBe(true);
   expect(follow(car, [cityPoint(5, 0.1)])).toBe(true);
   expect(car.y).toBeCloseTo(7);
 });
 
-test('walls, stairs and exhibits stop the car', () => {
+test('every staircase can be driven up and down, even from a poor line', () => {
+  for (const s of CITY_STAIRS)
+    for (const up of [true, false])
+      for (const boost of [false, true])
+        for (const off of [-1.9, -1, 0, 1, 1.9]) {
+          const at = cityPoint(up ? s.outer + 2 : s.inner - 1.2, s.angle);
+          const car = parkedCar({
+            x: at.x + Math.cos(s.angle) * off,
+            z: at.z - Math.sin(s.angle) * off,
+            yaw: s.angle + (up ? Math.PI : 0),
+          });
+          const goal = up ? s.yEnd : s.yStart;
+          let arrived = false;
+          for (let i = 0; i < 60 * 3 && !arrived; i++) {
+            stepCar(car, { throttle: 1, turn: 0, boost }, DT);
+            arrived = Math.abs(car.y - goal) < 0.02;
+          }
+          expect(arrived).toBe(true);
+        }
+});
+
+test('free-standing trees leave a car room to pass exhibits', () => {
+  for (const tree of CITY_TREES)
+    for (const d of districts) {
+      const gap =
+        Math.hypot(tree.x - d.position[0], tree.z - d.position[2]) -
+        0.34 -
+        (d.id === 'robotics' ? 2.45 : 1.9);
+      expect(gap).toBeGreaterThan(CAR_RADIUS * 2 + 0.4);
+    }
+});
+
+test('walls and exhibits stop the car', () => {
   for (const heading of Array.from(
     { length: 24 },
     (_, i) => (i * Math.PI) / 12,

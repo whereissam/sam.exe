@@ -36,7 +36,7 @@ export const SCENERY_SPREAD = 1.45;
 export const CLOCK_Z = -4.65;
 /** Beside the spawn point, where the station's rings do not cover it. */
 export const BEACON_SPOT = { x: 1.9, z: 2.7, radius: 0.48 };
-export const PASSPORT_POST = { x: -1.75, z: 3.25, radius: Math.hypot(.33, .07) };
+export const PASSPORT_POST = { x: -1.75, z: 3.1, radius: Math.hypot(.33, .07) };
 export const HARBOR_ENTRANCES = [
   { id: 'room', label: 'Sam’s room', subtitle: 'REST & RECHARGE', href: '/room', x: 7, z: 1.5, rotation: -.35, color: '#678d79', wall: '#e7c396' },
 ] as const;
@@ -54,7 +54,7 @@ export const TEA_SEATS = {
   companion: { x: -0.95, z: 0.4 },
 };
 export const TEA_CHAIRS = Object.values(TEA_SEATS).map(seat => ({ ...seat, radius: .25 }));
-export const HARBOR_PLANTERS = [{ x: -2.8, z: 4.1, radius: .62 }, { x: 2.8, z: 4.1, radius: .62 }];
+export const HARBOR_PLANTERS = [{ x: -3.4, z: 3.9, radius: .62 }, { x: 3.4, z: 3.9, radius: .62 }];
 export const islandObstacles = [
   CITY_FOUNTAIN,
   ...CITY_TREES.map(t => ({ x: t.x, z: t.z, radius: .34 })),

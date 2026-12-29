@@ -65,6 +65,7 @@ import {
   type SailRide,
 } from './sailing';
 import './sailing.css';
+import { keyName } from '@/lib/key-name';
 
 type Vec = [number, number, number];
 /** World groups sit this far below the origin; the camera lives outside them. */
@@ -608,7 +609,7 @@ export default function Vehicle({
       if (paused) return;
       const target = event.target instanceof Element ? event.target : null;
       const typing = !!target?.closest('button, input, textarea, dialog');
-      const name = event.key.toLowerCase();
+      const name = keyName(event);
       // The page clears released keys, so these only have to be added here.
       if (name === 'shift') keys.current.add('shift');
       if (name === ' ' && !typing) {
