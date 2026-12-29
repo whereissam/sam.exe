@@ -6,7 +6,7 @@ import {
   SUMMIT_LANDING,
   cityPoint,
 } from './city-layout';
-import { districts } from './districts';
+import { districts, exhibitRadius } from './districts';
 import { SEA_LEVEL, type Pose } from './harbor-fleet';
 import { TEA_CHAIRS, islandObstacles } from './island-layout';
 import type { Boat } from './sailing';
@@ -402,7 +402,7 @@ export function exhibitAt(car: { x: number; y: number; z: number }) {
     if (Math.abs(car.y - d.position[1]) > 1) continue;
     const next =
       Math.hypot(car.x - d.position[0], car.z - d.position[2]) -
-      (d.id === 'robotics' ? 2.45 : 1.9);
+      exhibitRadius(d.id);
     if (next < gap) {
       gap = next;
       closest = d;

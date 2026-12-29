@@ -17,7 +17,7 @@ import {
   stepCar,
 } from './driving';
 import { CITY_STAIRS, CITY_TREES, cityPoint } from './city-layout';
-import { districts } from './districts';
+import { districts, exhibitRadius } from './districts';
 import { stepBoat } from './sailing';
 import { createToys, stepToys } from './toys';
 
@@ -117,9 +117,24 @@ test('free-standing trees leave a car room to pass exhibits', () => {
       const gap =
         Math.hypot(tree.x - d.position[0], tree.z - d.position[2]) -
         0.34 -
-        (d.id === 'robotics' ? 2.45 : 1.9);
+        exhibitRadius(d.id);
       expect(gap).toBeGreaterThan(CAR_RADIUS * 2 + 0.4);
     }
+});
+
+test('the car can circle the fountain between it and the camera exhibit', () => {
+  // The lift stands on the other side, so come and go through the far half.
+  for (const way of [1, -1]) {
+    const lap = Array.from({ length: 9 }, (_, i) =>
+      cityPoint(2.95, -2.37 + way * (i - 4) * 0.3),
+    );
+    const car = parkedCar({
+      ...lap[0],
+      yaw: Math.atan2(lap[1].x - lap[0].x, lap[1].z - lap[0].z),
+    });
+    expect(follow(car, lap, 12)).toBe(true);
+    expect(car.y).toBeCloseTo(7);
+  }
 });
 
 test('walls and exhibits stop the car', () => {
@@ -212,7 +227,7 @@ test('the car settles, and a slide bleeds off', () => {
 
 test('every exhibit can be recognised from its kerb', () => {
   for (const d of districts) {
-    const reach = (d.id === 'robotics' ? 2.45 : 1.9) + CAR_RADIUS + 0.2;
+    const reach = exhibitRadius(d.id) + CAR_RADIUS + 0.2;
     const car = parkedCar({
       x: d.position[0] + reach,
       z: d.position[2],

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Box3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import manifest from './model-manifest.json';
-import { districts } from './districts';
+import { districts, exhibitRadius, exhibitScale } from './districts';
 import { CITY_RAILS, CITY_HOMES, CITY_FOUNTAIN, CITY_PORTS } from './city-layout';
 import { boxBlocksSegment } from './solid-box';
 import { advance, clearSegment, walkable, SPAWN } from './movement';
@@ -18,10 +18,10 @@ test('shipped exhibit meshes and their plinth corners are inside solid footprint
     const bounds = new Box3().setFromObject(asset.scene);
     for (const x of [bounds.min.x, 0, bounds.max.x])
       for (const z of [bounds.min.z, 0, bounds.max.z])
-        assert.equal(walkable({ x: d.position[0] + x, z: d.position[2] + z }), false, `${d.id}: visible mesh corner is walkable`);
+        assert.equal(walkable({ x: d.position[0] + x * exhibitScale(d.id), z: d.position[2] + z * exhibitScale(d.id) }), false, `${d.id}: visible mesh corner is walkable`);
     for (let i = 0; i < 6; i++) {
       const angle = i * Math.PI / 3;
-      assert.equal(walkable({ x: d.position[0] + Math.sin(angle) * 1.9, z: d.position[2] + Math.cos(angle) * 1.9 }), false);
+      assert.equal(walkable({ x: d.position[0] + Math.sin(angle) * exhibitRadius(d.id), z: d.position[2] + Math.cos(angle) * exhibitRadius(d.id) }), false);
     }
   }
 });

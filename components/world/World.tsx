@@ -24,7 +24,7 @@ import {
   useState,
 } from 'react';
 import * as THREE from 'three';
-import { districts, type District } from './districts';
+import { districts, type District, exhibitScale } from './districts';
 import type { DailyRoutine } from './daily-routine';
 import RenderProbe from '../performance/RenderProbe';
 import { DistrictModel } from './DistrictModel';
@@ -130,7 +130,7 @@ function Installation({
     return () => { document.body.style.cursor = ''; };
   }, [hovered]);
   return (
-    <group position={position}
+    <group position={position} scale={exhibitScale(id)}
       onClick={event => { event.stopPropagation(); if (event.delta <= 5) onSelect(district); }}
       onPointerOver={event => { event.stopPropagation(); setHovered(true); }}
       onPointerOut={() => setHovered(false)}

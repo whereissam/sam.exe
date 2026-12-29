@@ -1,6 +1,6 @@
 import { crossingHeight, CROSSING_WAYPOINTS, LIFT_ENTRY_WAYPOINTS } from './city-solids';
 import { CITY_TERRACES, CITY_STAIRS, CITY_FOUNTAIN, CITY_HOMES, CITY_CENTER, CITY_TREES, cityPoint } from './city-layout';
-import { districts } from './districts';
+import { districts, exhibitRadius } from './districts';
 type Point = { x: number; z: number };
 export const ISLAND_TOP_RADIUS = 19.5;
 export const ISLAND_WALK_RADIUS = 19;
@@ -74,7 +74,7 @@ export const islandObstacles = [
   ...districts.map((d) => ({
     x: d.position[0],
     z: d.position[2],
-    radius: d.id === 'robotics' ? 2.45 : 1.9,
+    radius: exhibitRadius(d.id),
   })),
   ...Object.values(GARDEN_SPOTS),
   // The clock tower on the central island.
