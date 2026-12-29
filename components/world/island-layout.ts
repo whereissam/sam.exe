@@ -20,9 +20,9 @@ export const harborBridges = CITY_STAIRS.map(s => ({
   startHeight: s.yStart, width: s.width,
 }));
 export const GARDEN_SPOTS = {
-  pond: { x: -24.75, z: -12, radius: 0.6 },
-  windmill: { x: 23, z: -8, radius: 0.55 },
-  flowers: { x: 19.5, z: -7, radius: .8 },
+  pond: { x: -23.9, z: -12.35, radius: 0.6 },
+  windmill: { x: 22.3, z: -8.3, radius: 0.55 },
+  flowers: { x: 18.6, z: -7.4, radius: .8 },
   campfire: { x: -4.5, z: 0.5, radius: 0.55 },
 };
 /** The clock tower is a 1.35-unit square, so a circle through its faces (0.675)
@@ -48,13 +48,13 @@ export function entrancePoint(entrance: (typeof HARBOR_ENTRANCES)[number], x: nu
   };
 }
 // Mesh radius .7 plus enough that WALK_CLEARANCE keeps torsos off the tabletop.
-export const TEA_TABLE = { x: 0, z: 0.4, radius: 0.74 };
+export const TEA_TABLE = { x: 11.6, z: 0.4, radius: 0.74 };
 export const TEA_SEATS = {
-  sam: { x: 0.95, z: 0.4 },
-  companion: { x: -0.95, z: 0.4 },
+  sam: { x: 12.55, z: 0.4 },
+  companion: { x: 10.65, z: 0.4 },
 };
 export const TEA_CHAIRS = Object.values(TEA_SEATS).map(seat => ({ ...seat, radius: .25 }));
-export const HARBOR_PLANTERS = [{ x: -3.4, z: 3.9, radius: .62 }, { x: 3.4, z: 3.9, radius: .62 }];
+export const HARBOR_PLANTERS = [{ x: -4.3, z: 3.9, radius: .62 }, { x: 4.3, z: 3.9, radius: .62 }];
 export const islandObstacles = [
   CITY_FOUNTAIN,
   ...CITY_TREES.map(t => ({ x: t.x, z: t.z, radius: .34 })),

@@ -3,12 +3,18 @@ import {
   CITY_CENTER,
   CITY_STAIRS,
   CITY_TERRACES,
-  SUMMIT_LANDING,
   cityPoint,
 } from './city-layout';
 import { districts, exhibitRadius } from './districts';
 import { SEA_LEVEL, type Pose } from './harbor-fleet';
-import { TEA_CHAIRS, islandObstacles } from './island-layout';
+import {
+  CAR_HALF_LENGTH,
+  CAR_HALF_WIDTH,
+  CAR_SOLIDS,
+  carPoint,
+  touching,
+  type CarSolid,
+} from './car-solids';
 import type { Boat } from './sailing';
 
 /** The visitor's car. It shares its controls with the boat it turns into, and
@@ -34,8 +40,10 @@ export const DRIVE_SPEED = 9;
 export const DRIVE_BOOST = 14;
 const REVERSE = 4;
 const GRAVITY = 24;
-export const CAR_RADIUS = 0.55;
-const KERB = 26.4;
+/** The parapet on the sea wall, which no bodywork hangs over. */
+const KERB = 26.85;
+/** Exhibits stand on a low disc that wheels simply roll onto. */
+const PLINTH = 0.11;
 /** What the wheels ride over; anything taller is a wall. */
 const STEP = 0.5;
 /** The height at which wheels give way to a hull. */
@@ -61,7 +69,8 @@ export const CITY_RAMPS = [
   {
     inner: 7,
     outer: 9.3,
-    from: -1.08,
+    // Clear of the staircase, so there is room to turn in past its rail.
+    from: -0.98,
     to: -0.12,
     end: 0.17,
     low: 3.5,
@@ -99,14 +108,14 @@ export const RAMP_STOPS = CITY_RAMPS.flatMap((r) =>
     };
   }),
 );
-/** The staircase whose flight a point is on, or whose foot it is just before. */
-function flightAt(p: Point, before = 0) {
+/** The staircase whose flight a point is on, or whose foot or head it is near. */
+function flightAt(p: Point, before = 0, above = 0) {
   for (const s of CITY_STAIRS) {
     const { along, across } = local(p, s.angle);
     if (
-      along >= s.inner &&
+      along >= s.inner - above &&
       along <= s.outer + before &&
-      Math.abs(across) <= s.width / 2 + (along > s.outer ? 0.9 : 0.3)
+      Math.abs(across) <= s.width / 2 + (along > s.outer || along < s.inner ? 0.9 : 0.3)
     )
       return { stair: s, along, across };
   }
@@ -157,7 +166,15 @@ export function driveHeight(p: Point): number | null {
   const terrace = CITY_TERRACES.find(
     (t) => radius >= t.inner && radius <= t.outer,
   );
-  if (terrace) return terrace.y;
+  if (terrace)
+    return districts.some(
+      (d) =>
+        d.position[1] === terrace.y &&
+        Math.hypot(p.x - d.position[0], p.z - d.position[2]) <
+          exhibitRadius(d.id),
+    )
+      ? terrace.y + PLINTH
+      : terrace.y;
   return CITY_CANALS.find((c) => radius >= c.inner && radius <= c.outer)!.y;
 }
 export function inCanal(p: Point) {
@@ -168,17 +185,17 @@ export function inCanal(p: Point) {
   );
 }
 
-/** Solid round things, each with the ground it stands on. */
-export const CAR_OBSTACLES = [
-  ...RAMP_STOPS,
-  ...islandObstacles.filter((o) => !TEA_CHAIRS.includes(o)),
-  { x: SUMMIT_LANDING.x, z: SUMMIT_LANDING.z, radius: 0.95 },
-].map((o) => ({
-  x: o.x,
-  z: o.z,
-  radius: o.radius,
-  y: driveHeight(o) ?? 0,
-}));
+/** Everything solid that is not simply higher ground. */
+export const CAR_OBSTACLES: CarSolid[] = [
+  ...CAR_SOLIDS,
+  ...RAMP_STOPS.map((o) => ({
+    ...o,
+    top: o.y + 1.6,
+    angle: 0,
+    halfWidth: 0,
+    halfDepth: 0,
+  })),
+];
 
 export const parkedCar = (pose: Pose = CAR_START): Car => ({
   x: pose.x,
@@ -196,13 +213,35 @@ export const forwardSpeed = (car: Car) =>
 export const slideSpeed = (car: Car) =>
   car.vx * Math.cos(car.yaw) - car.vz * Math.sin(car.yaw);
 
-const PROBES = Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6);
+/** Points round the bodywork that feel for walls. */
+const BODY = [
+  ...[-1, -0.6, -0.2, 0.2, 0.6, 1].flatMap((z) =>
+    [-1, 1].map((x) => [x * CAR_HALF_WIDTH, z * CAR_HALF_LENGTH]),
+  ),
+  ...[-0.34, 0.34].flatMap((x) =>
+    [-1, 1].map((z) => [x * CAR_HALF_WIDTH, z * CAR_HALF_LENGTH]),
+  ),
+];
+/** Sills and arches stand this far out from the terrace walls. */
+const TRIM = 0.2;
+const WAYS = Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12);
+/** How unwilling the car is to be spun by a knock on a corner. */
+const INERTIA = (CAR_HALF_LENGTH ** 2 + CAR_HALF_WIDTH ** 2) / 3;
+/** Most a car is moved by contacts in one frame: enough to stop it dead on
+ *  boost, too little to look like a jump. */
+const MOST = 0.3;
+
 /** Moves the car out of walls and props. Returns how hard it hit, 0 to 1. */
-function resolve(car: Car, dt: number) {
+function resolve(car: Car, dt: number, driven: boolean) {
   let impact = 0;
-  const shove = (nx: number, nz: number, depth: number) => {
-    car.x += nx * depth;
-    car.z += nz * depth;
+  /** A touch away from the middle also turns the car, so a clipped corner
+   *  swings clear and a wall brings the car alongside. */
+  const shove = (nx: number, nz: number, depth: number, at: Point = car) => {
+    const lever = (at.z - car.z) * nx - (at.x - car.x) * nz;
+    const give = depth / (1 + lever ** 2 / INERTIA);
+    car.x += nx * give;
+    car.z += nz * give;
+    car.yaw += Math.max(-0.05, Math.min(0.05, (lever * give) / INERTIA));
     const into = -(car.vx * nx + car.vz * nz);
     if (into <= 0) return;
     impact = Math.max(impact, into / DRIVE_SPEED);
@@ -211,91 +250,150 @@ function resolve(car: Car, dt: number) {
     car.vx += nx * into * bounce;
     car.vz += nz * into * bounce;
   };
+  const from = { x: car.x, z: car.z };
   const running = car.grounded;
-  // Bollards line the slipway; the only way off it is the far end.
-  if (onSlipway(car) && driveHeight(car)! < -0.1 && car.y > WATERLINE - 1) {
-    const { across } = local(car, SLIPWAY.angle);
-    const over = Math.abs(across) - (SLIPWAY.halfWidth - 0.45);
-    if (over > 0) {
-      const side = -Math.sign(across);
-      shove(
-        Math.cos(SLIPWAY.angle) * side,
-        -Math.sin(SLIPWAY.angle) * side,
-        over,
-      );
-    }
-  }
+  const launching =
+    onSlipway(car) && driveHeight(car)! < -0.1 && car.y > WATERLINE - 1;
   // Rails keep the car on a flight, and a near miss at the foot is drawn in:
   // lining up exactly is no fun with a wall on either side.
-  const flight = flightAt(car, 1.4);
+  const flight = flightAt(car, 2.6, 2);
   let climbing = false;
   if (flight) {
     const { stair, along, across } = flight;
-    const room = stair.width / 2 - CAR_RADIUS;
+    const room = stair.width / 2 - 0.1 - CAR_HALF_WIDTH;
     const over = Math.abs(across) - room;
     const facing = -Math.cos(car.yaw - stair.angle);
-    const onFlight = along <= stair.outer;
+    // The rails stick out past both ends, so a car there is still between them.
+    const onFlight =
+      along <= stair.outer + 0.9 &&
+      along >= stair.inner - 0.4 &&
+      over < CAR_HALF_WIDTH;
+    // Only someone heading for the stairs gets help finding them.
+    const toward = along > stair.outer ? facing > 0.5 : facing < -0.7;
     const between =
       Math.abs(car.y - (driveHeight(car) ?? -99)) < STEP &&
-      (onFlight || facing > 0.5);
+      (onFlight || toward);
     climbing = between && over < 0.45;
     // Someone steering away wants whatever is beside the stairs instead.
     const leaving = -car.steer * Math.sign(across) > 0.25;
-    if (
-      over > 0 &&
-      between &&
-      (onFlight || (!leaving && forwardSpeed(car) > 0.2))
-    ) {
-      const side = -Math.sign(across) * Math.min(over, 4 * dt);
-      car.x += Math.cos(stair.angle) * side;
-      car.z -= Math.sin(stair.angle) * side;
+    if (between && (onFlight || (!leaving && driven && forwardSpeed(car) > -0.2))) {
+      // A car at an angle needs more width, so it is centred further.
+      const lean =
+        Math.abs(Math.sin(car.yaw - stair.angle)) * CAR_HALF_LENGTH;
+      const excess = Math.abs(across) - Math.max(0, room - lean);
+      if (excess > 0) {
+        const side = -Math.sign(across) * Math.min(excess, 5 * dt);
+        car.x += Math.cos(stair.angle) * side;
+        car.z -= Math.sin(stair.angle) * side;
+      }
+      // Straighten up between the rails, whichever way it is going.
+      const line = stair.angle + (facing > 0 ? Math.PI : 0) - car.yaw;
+      const off = Math.atan2(Math.sin(line), Math.cos(line));
+      if (Math.abs(off) < 1) car.yaw += off * Math.min(1, 5 * dt);
     }
   }
-  for (let pass = 0; pass < 4; pass++) {
+  // On a ramp the ground ahead is higher without being a wall.
+  const under = (d: number) => driveHeight(carPoint(car, 0, d)) ?? -99;
+  const pitch = Math.abs(under(0.3) - under(-0.3)) / 0.6;
+  const slope = climbing ? STAIR_SLOPE : pitch < 0.9 ? pitch : 0;
+  for (let pass = 0; pass < 6; pass++) {
     let clear = true;
     for (const o of CAR_OBSTACLES) {
-      if (car.y > o.y + 1.6 || car.y < o.y - 1.5) continue;
-      const dx = car.x - o.x;
-      const dz = car.z - o.z;
-      const distance = Math.hypot(dx, dz) || 1e-6;
-      const depth = o.radius + CAR_RADIUS - distance;
-      if (depth <= 0) continue;
+      if (car.y > o.top || car.y < o.y - 1.5) continue;
+      const hit = touching(car, o);
+      if (!hit || hit.depth < 1e-4) continue;
       clear = false;
-      shove(dx / distance, dz / distance, depth);
+      shove(hit.nx, hit.nz, hit.depth, hit);
     }
-    for (const a of PROBES) {
-      const nx = Math.sin(a);
-      const nz = Math.cos(a);
-      const tall = (d: number) =>
-        (driveHeight({ x: car.x + nx * d, z: car.z + nz * d }) ?? -99) >
-        car.y + STEP + (climbing ? d * STAIR_SLOPE : 0);
-      if (!tall(CAR_RADIUS)) continue;
-      let low = 0;
-      let high = CAR_RADIUS;
-      for (let i = 0; i < 6; i++) {
-        const middle = (low + high) / 2;
-        if (tall(middle)) high = middle;
-        else low = middle;
+    for (const [x, z] of BODY) {
+      const at = carPoint(car, x, z);
+      const reach = Math.hypot(x, z);
+      const limit = car.y + STEP + reach * slope;
+      const tall = (p: Point) => {
+        const out = Math.hypot(p.x, p.z - CITY_CENTER.z) || 1;
+        const behind = {
+          x: p.x * (1 - TRIM / out),
+          z: p.z - ((p.z - CITY_CENTER.z) * TRIM) / out,
+        };
+        return (
+          (driveHeight(p) ?? -99) > limit || (driveHeight(behind) ?? -99) > limit
+        );
+      };
+      if (!tall(at)) continue;
+      // The shortest way back to low ground is square to the wall.
+      let way = 0;
+      let depth = reach;
+      for (const a of WAYS) {
+        const beyond = (d: number) =>
+          !tall({ x: at.x + Math.sin(a) * d, z: at.z + Math.cos(a) * d });
+        if (!beyond(depth)) continue;
+        let low = 0;
+        let high = depth;
+        for (let i = 0; i < 6; i++) {
+          const middle = (low + high) / 2;
+          if (beyond(middle)) high = middle;
+          else low = middle;
+        }
+        way = a;
+        depth = high;
       }
+      if (depth === reach) way = Math.atan2(car.x - at.x, car.z - at.z);
       clear = false;
-      shove(-nx, -nz, CAR_RADIUS - low + 1e-3);
+      shove(Math.sin(way), Math.cos(way), Math.min(depth, 0.3) + 1e-3, at);
     }
-    // The kerb along the sea wall holds an ordinary car. Only a real run-up,
+    // The parapet along the sea wall holds an ordinary car. Only a real run-up,
     // which takes boost, clears it: nobody should roll into the sea by mistake.
-    const out = Math.hypot(car.x, car.z - CITY_CENTER.z);
-    if (running && out > KERB + 1e-3) {
-      const nx = car.x / out;
-      const nz = (car.z - CITY_CENTER.z) / out;
-      const gap = Math.abs(local(car, SLIPWAY.angle).across);
-      const mouth = gap < SLIPWAY.halfWidth - 0.2 && nz > 0;
-      if (!mouth && out < 27 && car.vx * nx + car.vz * nz < DRIVE_SPEED + 0.4) {
+    if (running && Math.hypot(car.x, car.z - CITY_CENTER.z) < 27)
+      for (const [x, z] of BODY) {
+        const at = carPoint(car, x, z);
+        const out = Math.hypot(at.x, at.z - CITY_CENTER.z);
+        if (out <= KERB + 1e-3) continue;
+        const nx = at.x / out;
+        const nz = (at.z - CITY_CENTER.z) / out;
+        const { along, across } = local(at, SLIPWAY.angle);
+        if (along > 0 && Math.abs(across) < SLIPWAY.halfWidth + 0.02) continue;
+        if (car.vx * nx + car.vz * nz >= DRIVE_SPEED + 0.4) continue;
         clear = false;
-        shove(-nx, -nz, out - KERB);
+        shove(-nx, -nz, out - KERB, at);
       }
-    }
+    // Bollards line the slipway; the only way off it is the far end.
+    if (launching)
+      for (const [x, z] of BODY) {
+        const at = carPoint(car, x, z);
+        const { across } = local(at, SLIPWAY.angle);
+        const over = Math.abs(across) - SLIPWAY.halfWidth;
+        if (over <= 1e-3) continue;
+        const side = -Math.sign(across);
+        clear = false;
+        shove(
+          Math.cos(SLIPWAY.angle) * side,
+          -Math.sin(SLIPWAY.angle) * side,
+          over,
+          at,
+        );
+      }
     if (clear) break;
   }
+  const moved = Math.hypot(car.x - from.x, car.z - from.z);
+  if (moved > MOST) {
+    car.x = from.x + ((car.x - from.x) * MOST) / moved;
+    car.z = from.z + ((car.z - from.z) * MOST) / moved;
+  }
   return impact;
+}
+/** What holds the car up. Past an edge that is whichever wheels are still on
+ *  it, so it never drops with its tail inside the wall it has just left. */
+function support(car: Car) {
+  const middle = driveHeight(car);
+  if (car.y - (middle ?? -99) < STEP) return middle;
+  const held = [
+    [0, 0.9],
+    [0, -0.9],
+    [0.5, 0],
+    [-0.5, 0],
+  ].flatMap(([x, z]) => driveHeight(carPoint(car, x, z)) ?? []);
+  const edge = held.filter((y) => Math.abs(y - car.y) < 0.12);
+  return edge.length ? Math.max(...edge) : middle;
 }
 
 export type DriveEvent = {
@@ -322,7 +420,11 @@ export function stepCar(car: Car, wheel: Wheel, delta: number): DriveEvent {
     const gain = (goal - ahead) * (1 - Math.exp(-rate * dt));
     car.vx += Math.sin(car.yaw) * gain;
     car.vz += Math.cos(car.yaw) * gain;
-    const bite = Math.max(-1, Math.min(1, ahead / 2.6));
+    // Wheels that spin against a wall still pull the nose round.
+    const bite = Math.max(
+      throttle > 0 && ahead > -0.5 ? 0.3 : -1,
+      Math.min(1, ahead / 2.6),
+    );
     car.yaw += car.steer * bite * (wheel.drift ? 3.1 : 2.3) * dt;
     // The nose has turned but the car has not: tyres pull it round, quickly
     // unless asked to let go. The gap in between is the slide.
@@ -334,9 +436,9 @@ export function stepCar(car: Car, wheel: Wheel, delta: number): DriveEvent {
   const pace = car.grounded && flightAt(car) ? STAIR_PACE : 1;
   car.x += car.vx * dt * pace;
   car.z += car.vz * dt * pace;
-  const impact = resolve(car, dt);
+  const impact = resolve(car, dt, throttle !== 0);
 
-  const ground = driveHeight(car);
+  const ground = support(car);
   let landing = 0;
   if (car.grounded) {
     const drop = car.y - (ground ?? -99);

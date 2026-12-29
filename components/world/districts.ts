@@ -49,7 +49,7 @@ export const districts = [
     area: '西側平台',
     tag: 'THE NEXT CHAPTER',
     color: '#ff927b',
-    position: [-5.4, 3.5, -7.9] as [number, number, number],
+    position: [-5.95, 3.5, -7.75] as [number, number, number],
     description:
       'Give a little explorer a delivery task. Change its world, and watch it find another way.',
     technologies: ['AI agents', 'Embodied AI', 'Simulation'],

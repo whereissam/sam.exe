@@ -19,7 +19,8 @@ import { districts } from './districts';
 import { LAWNS } from './greenery-layout';
 import { onIslandEvent, islandState, type IslandEvent } from './island-events';
 import { GARDEN_SPOTS, harborHeight } from './island-layout';
-import { CAR_RADIUS, driveHeight, exhibitAt } from './driving';
+import type { SailRide } from './sailing';
+import { driveHeight, exhibitAt } from './driving';
 import type { Point } from './movement';
 import { tint } from './SeaScenery';
 import { POOL, createSpray, stepSpray, throwBit, type Bit } from './spray';
@@ -159,12 +160,14 @@ const PARTY = [0xffb020, 0xe8401c, 0xfff3d6, 0x16a5ad, 0xee7f91];
 
 export function IslandPlay({
   player,
+  ride,
   away,
   paused,
   reduced,
   lowPower,
 }: {
   player: RefObject<Point>;
+  ride: RefObject<SailRide>;
   /** Sailing or riding the lift: the island goes quiet and nobody is walking. */
   away: boolean;
   paused: boolean;
@@ -589,7 +592,7 @@ export function IslandPlay({
             z: p.z,
             vx: dt ? dx / dt : 0,
             vz: dt ? dz / dt : 0,
-            reach: CAR_RADIUS,
+            yaw: ride.current.pose.yaw,
           },
       dt,
       (event, toy, force) => {

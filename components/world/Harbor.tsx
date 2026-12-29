@@ -9,6 +9,7 @@ import {
   harborHeight,
   CLOCK_Z,
   HARBOR_PLANTERS,
+  TEA_TABLE,
 } from './island-layout';
 import { GroundLabel } from './GroundLabel';
 import { CITY_TREES } from './city-layout';
@@ -295,20 +296,20 @@ export function ExhibitBack({ id }: { id: District['id'] }) {
     );
   return null;
 }
-/** Low, walkable paving gives the enlarged harbor a center and six clear exits. */
+/** A paved circle under the tea table, and the planters by the start. */
 function HarborCourtyard({ night }: { night: boolean }) {
   return (
     <group>
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.012, 0.4]}
+        position={[TEA_TABLE.x, 0.012, TEA_TABLE.z]}
         receiveShadow
       >
-        <circleGeometry args={[2.45, 48]} />
+        <circleGeometry args={[1.9, 48]} />
         <meshStandardMaterial color="#ece7d8" roughness={1} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.018, 0.4]}>
-        <ringGeometry args={[2.4, 2.48, 48]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[TEA_TABLE.x, 0.018, TEA_TABLE.z]}>
+        <ringGeometry args={[1.85, 1.93, 48]} />
         <meshStandardMaterial color="#94aeb5" roughness={1} />
       </mesh>
       {HARBOR_PLANTERS.map((p, i) => (

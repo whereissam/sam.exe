@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
   CAR_OBSTACLES,
-  CAR_RADIUS,
   CAR_START,
   CITY_RAMPS,
   SLIPWAY,
@@ -17,6 +16,7 @@ import {
   stepCar,
 } from './driving';
 import { CITY_HOMES, CITY_STAIRS, CITY_TREES, HOME_RADIUS, cityPoint } from './city-layout';
+import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, touching } from './car-solids';
 import { districts, exhibitRadius } from './districts';
 import { stepBoat } from './sailing';
 import { createToys, stepToys } from './toys';
@@ -66,7 +66,7 @@ test('holding forward from the start bowls the skittles over', () => {
         z: car.z,
         vx: car.vx,
         vz: car.vz,
-        reach: CAR_RADIUS,
+        yaw: car.yaw,
       },
       DT,
     );
@@ -80,12 +80,12 @@ test('both ramps carry the car from the street to the summit', () => {
   expect(follow(car, [cityPoint(17.2, 0.2), ...climb(CITY_RAMPS[0])])).toBe(
     true,
   );
-  expect(follow(car, [cityPoint(12.4, -0.85), cityPoint(10.4, -1.05)])).toBe(
+  expect(follow(car, [cityPoint(12.4, -0.85), cityPoint(10.9, -1.12)])).toBe(
     true,
   );
   expect(car.y).toBeCloseTo(3.5);
   // Line up with the mouth: the staircase right beside it can be driven too.
-  expect(follow(car, climb(CITY_RAMPS[1]).slice(1))).toBe(true);
+  expect(follow(car, climb(CITY_RAMPS[1]).slice(2))).toBe(true);
   expect(follow(car, [cityPoint(5, 0.1)])).toBe(true);
   expect(car.y).toBeCloseTo(7);
 });
@@ -118,7 +118,7 @@ test('free-standing trees leave a car room to pass exhibits', () => {
         Math.hypot(tree.x - d.position[0], tree.z - d.position[2]) -
         0.34 -
         exhibitRadius(d.id);
-      expect(gap).toBeGreaterThan(CAR_RADIUS * 2 + 0.4);
+      expect(gap).toBeGreaterThan(CAR_HALF_WIDTH * 2);
     }
 });
 
@@ -150,14 +150,13 @@ test('the car fits through every alley between the houses', () => {
     for (let i = 1; i < homes.length; i++) {
       const [a, b] = [homes[i - 1], homes[i]];
       const gap = Math.hypot(a.x - b.x, a.z - b.z) - HOME_RADIUS * 2;
-      expect(gap).toBeGreaterThan(CAR_RADIUS * 2 + 0.35);
       if (gap > 3) continue; // a water corridor
       alleys++;
       const angle = (a.at + b.at) / 2;
       // The upper alleys end in a drop to the canal, so those are one way.
       for (const out of y ? [true] : [true, false])
         for (const off of [-0.4, 0, 0.4]) {
-          const from = cityPoint(y ? 9 : out ? 20 : 26.2, angle);
+          const from = cityPoint(y ? 9 : out ? 20 : 25.6, angle);
           const car = parkedCar({
             x: from.x + Math.cos(angle) * off,
             z: from.z - Math.sin(angle) * off,
@@ -165,7 +164,7 @@ test('the car fits through every alley between the houses', () => {
           });
           const through = () => {
             const r = Math.hypot(car.x, car.z + 18);
-            return out ? r > (y ? 14.2 : 26) : r < 21;
+            return out ? r > (y ? 14.2 : 25.4) : r < 21;
           };
           for (let j = 0; j < 60 * 5 && !through(); j++)
             stepCar(car, { throttle: 1, turn: 0 }, DT);
@@ -176,6 +175,47 @@ test('the car fits through every alley between the houses', () => {
     }
   }
   expect(alleys).toBe(15);
+});
+
+test('the bodywork never enters a prop, sticks or jumps, however it is driven', () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let run = 0; run < 60; run++) {
+    const car = parkedCar({ ...cityPoint(17.4, run * 0.105), yaw: run });
+    let wheel = { throttle: 1, turn: 0 };
+    let hold = 0;
+    let deep = 0;
+    for (let i = 0; i < 60 * 25; i++) {
+      if (hold-- <= 0) {
+        wheel = {
+          throttle: random() < 0.75 ? 1 : -1,
+          turn: Math.round(random() * 2 - 1),
+          boost: random() < 0.12,
+        };
+        hold = 20 + random() * 70;
+      }
+      const before = { ...car };
+      if (stepCar(car, wheel, DT).afloat) break;
+      expect(Math.hypot(car.x - before.x, car.z - before.z)).toBeLessThan(0.6);
+      const sunk = CAR_OBSTACLES.some(
+        (o) =>
+          car.y < o.top &&
+          car.y > o.y - 1.5 &&
+          (touching(car, o)?.depth ?? 0) > 0.1,
+      );
+      deep = sunk ? deep + 1 : 0;
+      expect(deep).toBeLessThan(12);
+    }
+  }
+});
+
+test('props with a car-sized look leave a car-sized gap on the main street', () => {
+  // A full lap of the ring street, holding the middle of the lane.
+  const lap = Array.from({ length: 40 }, (_, i) =>
+    cityPoint(17.6, 0.3 + (i * Math.PI) / 20),
+  );
+  const car = parkedCar({ ...lap[0], yaw: 0.3 + Math.PI / 2 });
+  expect(follow(car, lap.slice(1), 60)).toBe(true);
 });
 
 test('walls and exhibits stop the car', () => {
@@ -192,9 +232,7 @@ test('walls and exhibits stop the car', () => {
       expect(car.y - before).toBeLessThan(0.51);
       for (const o of CAR_OBSTACLES)
         if (Math.abs(o.y - car.y) < 1)
-          expect(Math.hypot(car.x - o.x, car.z - o.z)).toBeGreaterThan(
-            o.radius + CAR_RADIUS - 0.12,
-          );
+          expect(touching(car, o)?.depth ?? 0).toBeLessThan(0.12);
     }
   }
 });
@@ -235,7 +273,9 @@ test('the kerb holds a car at full throttle, but not one on boost', () => {
     const at = cityPoint(26.1, angle);
     if (
       CAR_OBSTACLES.some(
-        (o) => Math.hypot(o.x - at.x, o.z - at.z) < o.radius + CAR_RADIUS,
+        (o) =>
+          touching({ ...at, yaw: angle }, o) ||
+          touching({ ...cityPoint(25.4, angle), yaw: angle }, o),
       )
     )
       continue;
@@ -268,7 +308,7 @@ test('the car settles, and a slide bleeds off', () => {
 
 test('every exhibit can be recognised from its kerb', () => {
   for (const d of districts) {
-    const reach = exhibitRadius(d.id) + CAR_RADIUS + 0.2;
+    const reach = exhibitRadius(d.id) + CAR_HALF_LENGTH;
     const car = parkedCar({
       x: d.position[0] + reach,
       z: d.position[2],

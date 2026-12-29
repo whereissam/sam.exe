@@ -781,6 +781,7 @@ export default function World({
             <IslandPlay
               key={`play-${reset}`}
               player={playerPosition}
+              ride={sailRide}
               away={away}
               paused={paused}
               reduced={reduced}

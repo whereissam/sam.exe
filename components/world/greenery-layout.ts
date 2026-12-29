@@ -55,7 +55,8 @@ export const HOME_TREES: Tree[] = CITY_HOMES.flatMap((home, i) =>
   [-1, 1]
     .filter((side) => (i + side) % 3 !== 0)
     .map((side) => {
-      const x = side * 1.7;
+      // Close to the wall, which leaves the alley beside it clear for the car.
+      const x = side * (1.36 + (home.variant % 3) * 0.14);
       const z = 0.45;
       return {
         x: home.x + x * Math.cos(home.angle) + z * Math.sin(home.angle),
